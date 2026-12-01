@@ -3,6 +3,7 @@ name: transcript-auditor
 description: Reads agent session transcripts (JSONL) and extracts timestamped evidence of mistakes, repeated user requests, and skill/agent use. Use for /retro session audits.
 model: claude-code/claude-opus-5-5
 thinking: medium
+max_turns: 40
 tools:
   - read
   - grep

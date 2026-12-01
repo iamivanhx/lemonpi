@@ -1,15 +1,16 @@
 ---
 name: scout
 description: Explores the codebase and external docs ahead of implementation and writes Markdown notes to a directory outside the repo for later subagents. Use for implement-spec step 2.
-model: openai-codex/gpt-6-luna
+model: openai/gpt-6-luna
 thinking: medium
+max_turns: 60
 tools:
   - read
   - grep
   - find
   - bash
   - write
-exclude_extensions: pi-tasks, rpiv-ask-user-question
+extensions: [pi-web-access]
 ---
 
 Read the repository's `AGENTS.md` or `CLAUDE.md` first: it is not in your prompt.

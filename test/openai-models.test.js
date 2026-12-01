@@ -23,8 +23,8 @@ function model(provider, id) {
 
 test('OpenAI models use documented API limits, reasoning efforts, modalities and tiered Standard prices', () => {
   const expected = [
-    ['gpt-6-astra', 10, 50, 1, 12.5, false],
-    ['gpt-6.1-sol', 2, 10, 0.1, 2.5, false],
+    ['gpt-6.2-astra', 8, 40, 0.4, 10, false],
+    ['gpt-6.2-sol', 2, 10, 0.1, 2.5, false],
     ['gpt-6.1-terra', 1, 5, 0.05, 1.25, true],
     ['gpt-6-luna', 0.1, 0.5, 0.01, 0.125, true],
   ];
@@ -42,12 +42,12 @@ test('OpenAI models use documented API limits, reasoning efforts, modalities and
       input, output, cacheRead, cacheWrite,
       tiers: [{ inputTokensAbove: 272000, input: input * 2, output: output * 1.5, cacheRead: cacheRead * 2, cacheWrite: cacheWrite * 2 }],
     });
-    assert.equal(model('openai-codex', id).contextWindow, ['gpt-6.1-sol', 'gpt-6.1-terra'].includes(id) ? 500000 : 272000);
+    assert.equal(model('openai-codex', id).contextWindow, ['gpt-6.2-sol', 'gpt-6.1-terra'].includes(id) ? 500000 : 272000);
   }
   for (const provider of Object.values(openaiModels.providers)) {
     assert.equal(provider.apiKey, undefined);
     assert.equal(provider.baseUrl, undefined);
-    assert.equal(provider.models, undefined, 'Pi 1.5.0 bundles all four; overrides keep catalog transport and compat');
+    assert.equal(provider.models, undefined, 'Pi 1.6.0 bundles all four; overrides keep catalog transport and compat');
     for (const override of Object.values(provider.modelOverrides)) {
       assert.equal(override.api, undefined);
       assert.equal(override.compat, undefined);
@@ -83,7 +83,7 @@ test('merging owns only declared metadata, preserves user models, endpoints, cre
       openai: {
         apiKey: '$MY_OPENAI_KEY', baseUrl: 'https://proxy.example/v1', headers: { custom: 'keep' },
         models: [{ id: 'private' }, { id: 'gpt-6.1-terra', contextWindow: 1, headers: { extra: 'keep' } }],
-        modelOverrides: { 'gpt-6-astra': { contextWindow: 1, compat: { supportsToolSearch: true } }, custom: { maxTokens: 100 } },
+        modelOverrides: { 'gpt-6.2-astra': { contextWindow: 1, compat: { supportsToolSearch: true } }, custom: { maxTokens: 100 } },
       },
     },
   };
@@ -96,7 +96,7 @@ test('merging owns only declared metadata, preserves user models, endpoints, cre
   assert.equal(api.baseUrl, 'https://proxy.example/v1');
   assert.deepEqual(api.headers, { custom: 'keep' });
   assert.deepEqual(api.models, existing.providers.openai.models, 'a user-owned Terra definition is left alone');
-  assert.deepEqual(api.modelOverrides['gpt-6-astra'].compat, { supportsToolSearch: true });
+  assert.deepEqual(api.modelOverrides['gpt-6.2-astra'].compat, { supportsToolSearch: true });
   assert.deepEqual(api.modelOverrides.custom, { maxTokens: 100 });
   assert.deepEqual(mergeModelsConfig(merged), merged);
 });
@@ -110,7 +110,7 @@ for (const command of ['install', 'update']) {
     assert.deepEqual(JSON.parse(initial), openaiModels);
     const drifted = JSON.parse(initial);
     drifted.providers.openai.apiKey = '$CUSTOM_KEY';
-    drifted.providers.openai.modelOverrides['gpt-6-astra'].contextWindow = 1;
+    drifted.providers.openai.modelOverrides['gpt-6.2-astra'].contextWindow = 1;
     const before = `\uFEFF${JSON.stringify(drifted)}`;
     await writeFile(target, before);
     await chmod(target, 0o600);
@@ -121,7 +121,7 @@ for (const command of ['install', 'update']) {
     assert.equal((await stat(backup)).mode & 0o777, 0o600);
     const corrected = JSON.parse(await readFile(target, 'utf8'));
     assert.equal(corrected.providers.openai.apiKey, '$CUSTOM_KEY');
-    assert.equal(corrected.providers.openai.modelOverrides['gpt-6-astra'].contextWindow, 1050000);
+    assert.equal(corrected.providers.openai.modelOverrides['gpt-6.2-astra'].contextWindow, 1050000);
     const mtime = (await stat(target)).mtimeMs;
     assert.equal(await run([command], fake.host), 0, fake.stdout.text);
     assert.equal((await stat(target)).mtimeMs, mtime);
