@@ -1,7 +1,7 @@
 ---
 name: researcher
 description: Investigate a bounded question from primary sources and save one cited finding.
-model: openai/gpt-6.1-sol
+model: openai/gpt-6.2-sol
 thinking: high
 tools:
   - read

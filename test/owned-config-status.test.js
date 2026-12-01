@@ -93,10 +93,10 @@ test('shipped agents pin the agreed model and thinking level', async () => {
     ['implementer', 'claude-code/claude-opus-5-5', 'high'],
     ['merger', 'claude-code/claude-opus-5-5', 'high'],
     ['scout', 'openai/gpt-6-luna', 'medium'],
-    ['researcher', 'openai/gpt-6.1-sol', 'high'],
-    ['reviewer', 'openai/gpt-6-astra', 'high'],
+    ['researcher', 'openai/gpt-6.2-sol', 'high'],
+    ['reviewer', 'openai/gpt-6.2-astra', 'high'],
     ['transcript-auditor', 'claude-code/claude-opus-5-5', 'medium'],
-    ['verifier', 'openai/gpt-6.1-sol', 'high'],
+    ['verifier', 'openai/gpt-6.2-sol', 'high'],
     ['general-purpose', 'openai/gpt-6.1-terra', 'medium'],
   ]) {
     const field = frontMatterOf(await readShippedAgent(agent), agent);
@@ -443,7 +443,7 @@ test('skills retains its existing output and exit code without owned-config inve
   const code = await run(['skills'], fake.host);
 
   assert.equal(code, 0);
-  assert.equal(fake.stdout.text, 'lemonpi skills — Pi 1.5.0\nPrerequisites:\n  Pi: ok (1.5.0)\nResult: ok — exit 0 means the run completed successfully.\n');
+  assert.equal(fake.stdout.text, 'lemonpi skills — Pi 1.6.0\nPrerequisites:\n  Pi: ok (1.6.0)\nResult: ok — exit 0 means the run completed successfully.\n');
   assert.deepEqual(fake.runnerCalls.map(({ command, args }) => [command, args]), [['pi', ['--version']]]);
   for (const name of ownedItems) assert.ok(!fake.stdout.text.includes(name));
 });

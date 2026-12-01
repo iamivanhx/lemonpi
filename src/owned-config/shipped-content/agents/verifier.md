@@ -1,7 +1,7 @@
 ---
 name: verifier
 description: Fresh verifier that wrote none of the code under check. Drives criteria through the real interface (a verify skill, a replay, a CLI) at baseline and head. Use for implement's and implement-spec's verify step and for replay checks.
-model: openai/gpt-6.1-sol
+model: openai/gpt-6.2-sol
 thinking: high
 tools:
   - read

@@ -18,7 +18,7 @@ lemonpi configures an existing Pi with Ivan's packages, settings, subagent defin
 
 - macOS or Debian/Linux.
 - Node.js 22.19 or newer.
-- An existing Pi CLI (`pi`) version 1.5.0 or newer on `PATH`.
+- An existing Pi CLI (`pi`) version 1.6.0 or newer on `PATH`.
 
 ## Quick start
 
@@ -46,7 +46,7 @@ npx github:iamivanhx/lemonpi
 | --- | --- |
 | 0 | Ok. Warnings and Skipped parts are allowed. |
 | 1 | Partial result: only optional packages failed; or Drift was found by `status` or `doctor`. |
-| 2 | Failed: a required failure, a settings write failed, Pi is missing or older than 1.5.0, or usage is invalid. |
+| 2 | Failed: a required failure, a settings write failed, Pi is missing or older than 1.6.0, or usage is invalid. |
 
 With `--dry-run`, the exit code is only 0 or 2.
 
@@ -113,9 +113,9 @@ Each agent maps to a role in the workflow skills (`implement`, `implement-spec`,
 | `agents/implementer.md` | Builds one ticket test-first, with the `tdd` skill preloaded | `claude-code/claude-opus-5-5` / high |
 | `agents/merger.md` | Merges one finished implementer branch into the integration branch for `implement-spec`, resolving conflicts and running the checks | `claude-code/claude-opus-5-5` / high |
 | `agents/scout.md` | Explores the codebase and external docs ahead of `implement-spec`, writing notes outside the repo; has web tools and `write` but no `edit` | `openai/gpt-6-luna` / medium |
-| `agents/reviewer.md` | Read-only reviewer for `two-axis-review` | `openai/gpt-6-astra` / high |
-| `agents/verifier.md` | Drives criteria through the real interface; refuses a worktree, since it makes its own baseline | `openai/gpt-6.1-sol` / high |
-| `agents/researcher.md` | Background research with web tools and the `research` skill preloaded | `openai/gpt-6.1-sol` / high |
+| `agents/reviewer.md` | Read-only reviewer for `two-axis-review` | `openai/gpt-6.2-astra` / high |
+| `agents/verifier.md` | Drives criteria through the real interface; refuses a worktree, since it makes its own baseline | `openai/gpt-6.2-sol` / high |
+| `agents/researcher.md` | Background research with web tools and the `research` skill preloaded | `openai/gpt-6.2-sol` / high |
 | `agents/transcript-auditor.md` | Session evidence for `retro` | `claude-code/claude-opus-5-5` / medium |
 | `agents/Explore.md` | Overrides the built-in `Explore` for read-only exploration | `openai/gpt-6-luna` / low |
 | `agents/general-purpose.md` | Overrides the built-in `general-purpose`, the default type for workflow `agent()` calls; all built-in tools and web tools, no nesting | `openai/gpt-6.1-terra` / medium |
@@ -135,14 +135,14 @@ lemonpi configures the current GPT-6 family from the [OpenAI model documentation
 
 | Model | API context | Max output | Reasoning efforts |
 | --- | ---: | ---: | --- |
-| [GPT-6 Astra](https://developers.openai.com/api/docs/models/gpt-6-astra) | 1,050,000 | 128,000 | low, medium, high, xhigh, max |
-| [GPT-6.1 Sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol) | 1,050,000 | 128,000 | low, medium, high, xhigh, max |
+| [GPT-6.2 Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) | 1,050,000 | 128,000 | low, medium, high, xhigh, max |
+| [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) | 1,050,000 | 128,000 | low, medium, high, xhigh, max |
 | [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) | 1,050,000 | 128,000 | none, low, medium, high, xhigh, max |
 | [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) | 1,050,000 | 128,000 | none, low, medium, high, xhigh, max |
 
-All four accept text and images and produce text. Pi's `off` maps to `none` only where supported; `minimal` is disabled. Pi 1.5.0 bundles all four, so lemonpi only overrides their metadata; each model keeps Pi's built-in transport, compatibility flags, and image limits. lemonpi removes the Terra definition an earlier version added for Pi 1.4.0, because a full definition would replace Pi's built-in model; an entry carrying any field lemonpi did not write is left alone.
+All four accept text and images and produce text. Pi's `off` maps to `none` only where supported; `minimal` is disabled. Pi 1.6.0 bundles all four, so lemonpi only overrides their metadata; each model keeps Pi's built-in transport, compatibility flags, and image limits. lemonpi removes the Terra definition an earlier version added for Pi 1.4.0, because a full definition would replace Pi's built-in model; an entry carrying any field lemonpi did not write is left alone.
 
-The API context budget comprises at most 922,000 input tokens plus 128,000 output tokens. Public API limits are **not** applied to ChatGPT subscriptions: Codex retains Pi's conservative 272,000 context for Astra and Luna, and uses 500,000 for Sol (documented by OpenAI) and Terra (Pi 1.5.0's catalog). Declaring a model does not establish that your subscription has access to it.
+The API context budget comprises at most 922,000 input tokens plus 128,000 output tokens. Public API limits are **not** applied to ChatGPT subscriptions: Codex retains Pi's conservative 272,000 context for Astra and Luna, and uses 500,000 for Sol and Terra (Pi 1.6.0's catalog). Declaring a model does not establish that your subscription has access to it.
 
 Cost estimates use Standard API pricing, including cached reads, 30-minute cache writes, and the request-wide price increase above 272,000 input tokens (2× input/cache and 1.5× output). Codex uses those rates only as estimates, not subscription billing. Fast, Ultrafast, Batch, Flex, regional processing, and longer cache-retention rates are not represented.
 
