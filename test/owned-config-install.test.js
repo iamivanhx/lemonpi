@@ -235,7 +235,7 @@ test('install adds all shipped files to an empty agent directory without backups
     assert.deepEqual(installed, shipped, `${path} matches the shipped bytes`);
     assert.equal(fake.stdout.text.split(`${path}: added`).length - 1, 1);
   }
-  assert.equal((fake.stdout.text.match(/: added/g) ?? []).length, 14);
+  assert.equal((fake.stdout.text.match(/: added/g) ?? []).length, shippedFiles.length);
   assert.match(fake.stdout.text, /default model \(claude-code\/claude-opus-5-5\): set to claude-code\/claude-opus-5-5/);
   assert.doesNotMatch(fake.stdout.text, /openai-codex|gpt-6-luna/);
   await assert.rejects(access(join(fake.piCodingAgentDir, 'lemonpi-backups')));
@@ -674,9 +674,10 @@ test('new owned files retain the default final mode after private temporary crea
     const code = await run(['install'], fake.host);
 
     assert.equal(code, 0, fake.stdout.text);
-    assert.equal(created.length, 16);
-    assert.deepEqual(created, Array(16).fill(0o600));
-    for (const path of ['settings.json', 'models.json', ...shippedFiles]) {
+    // settings.json and models.json, plus every shipped file.
+    const createdPaths = ['settings.json', 'models.json', ...shippedFiles];
+    assert.deepEqual(created, createdPaths.map(() => 0o600));
+    for (const path of createdPaths) {
       assert.equal((await stat(join(fake.piCodingAgentDir, path))).mode & 0o777, 0o644, path);
     }
   } finally {
