@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { frontMatterOf } from './helpers/agent-front-matter.js';
 
 const packages = [
   ['subagents', 'npm:@tintinweb/pi-subagents', 'Required'],
@@ -147,7 +148,7 @@ test('README Subagents table lists exactly the shipped agent files with their mo
 
   for (const name of shipped) {
     const contents = await readFile(new URL(name, agentsDir), 'utf8');
-    const field = (key) => contents.match(new RegExp(`^${key}:\\s*(.*?)\\s*$`, 'm'))?.[1];
+    const field = frontMatterOf(contents, name);
     const row = rows.find((line) => line.split('|')[1].includes(`\`agents/${name}\``));
     const modelCell = row.split('|')[3].trim();
     if (field('enabled') === 'false') {

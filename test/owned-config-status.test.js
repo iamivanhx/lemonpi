@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { frontMatterOf } from './helpers/agent-front-matter.js';
 import { createFakeHost } from './helpers/fake-host.js';
 import { run } from '../src/cli.js';
 import { mergeModelsConfig } from '../src/owned-config/models-config.js';
@@ -102,12 +103,6 @@ test('the shipped agent definitions and footer config are present and named corr
     }
   }
 });
-
-function frontMatterOf(contents, agent) {
-  const frontMatter = contents.match(/^---\s*\n([\s\S]*?)\n---/);
-  assert.ok(frontMatter, `${agent} has front matter`);
-  return (key) => frontMatter[1].match(new RegExp(`^${key}:\\s*(.*?)\\s*$`, 'm'))?.[1];
-}
 
 async function readShippedAgent(agent) {
   return readFile(new URL(`../src/owned-config/shipped-content/agents/${agent}.md`, import.meta.url), 'utf8');
