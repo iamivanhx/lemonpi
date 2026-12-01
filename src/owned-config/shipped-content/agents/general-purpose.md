@@ -1,7 +1,7 @@
 ---
 name: general-purpose
 description: General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. The default type for workflow agent() calls that name none. Prefer a named agent when one fits the task.
-model: openai-codex/gpt-6.1-terra
+model: openai/gpt-6.1-terra
 thinking: medium
 tools:
   - read

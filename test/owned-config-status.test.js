@@ -89,15 +89,15 @@ async function readShippedAgent(agent) {
 
 test('shipped agents pin the agreed model and thinking level', async () => {
   for (const [agent, model, thinking] of [
-    ['Explore', 'openai-codex/gpt-6-luna', 'low'],
+    ['Explore', 'openai/gpt-6-luna', 'low'],
     ['implementer', 'claude-code/claude-opus-5-5', 'high'],
     ['merger', 'claude-code/claude-opus-5-5', 'high'],
-    ['scout', 'openai-codex/gpt-6-luna', 'medium'],
-    ['researcher', 'openai-codex/gpt-6.1-sol', 'high'],
-    ['reviewer', 'openai-codex/gpt-6-astra', 'high'],
+    ['scout', 'openai/gpt-6-luna', 'medium'],
+    ['researcher', 'openai/gpt-6.1-sol', 'high'],
+    ['reviewer', 'openai/gpt-6-astra', 'high'],
     ['transcript-auditor', 'claude-code/claude-opus-5-5', 'medium'],
-    ['verifier', 'openai-codex/gpt-6.1-sol', 'high'],
-    ['general-purpose', 'openai-codex/gpt-6.1-terra', 'medium'],
+    ['verifier', 'openai/gpt-6.1-sol', 'high'],
+    ['general-purpose', 'openai/gpt-6.1-terra', 'medium'],
   ]) {
     const field = frontMatterOf(await readShippedAgent(agent), agent);
     assert.equal(field('model'), model, `${agent} model`);

@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Read-only reviewer of a supplied, pinned change snapshot.
-model: openai-codex/gpt-6-astra
+model: openai/gpt-6-astra
 thinking: high
 tools:
   - read

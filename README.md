@@ -112,13 +112,13 @@ Each agent maps to a role in the workflow skills (`implement`, `implement-spec`,
 | --- | --- | --- |
 | `agents/implementer.md` | Builds one ticket test-first, with the `tdd` skill preloaded | `claude-code/claude-opus-5-5` / high |
 | `agents/merger.md` | Merges one finished implementer branch into the integration branch for `implement-spec`, resolving conflicts and running the checks | `claude-code/claude-opus-5-5` / high |
-| `agents/scout.md` | Explores the codebase and external docs ahead of `implement-spec`, writing notes outside the repo; has web tools and `write` but no `edit` | `openai-codex/gpt-6-luna` / medium |
-| `agents/reviewer.md` | Read-only reviewer for `two-axis-review` | `openai-codex/gpt-6-astra` / high |
-| `agents/verifier.md` | Drives criteria through the real interface; refuses a worktree, since it makes its own baseline | `openai-codex/gpt-6.1-sol` / high |
-| `agents/researcher.md` | Background research with web tools and the `research` skill preloaded | `openai-codex/gpt-6.1-sol` / high |
+| `agents/scout.md` | Explores the codebase and external docs ahead of `implement-spec`, writing notes outside the repo; has web tools and `write` but no `edit` | `openai/gpt-6-luna` / medium |
+| `agents/reviewer.md` | Read-only reviewer for `two-axis-review` | `openai/gpt-6-astra` / high |
+| `agents/verifier.md` | Drives criteria through the real interface; refuses a worktree, since it makes its own baseline | `openai/gpt-6.1-sol` / high |
+| `agents/researcher.md` | Background research with web tools and the `research` skill preloaded | `openai/gpt-6.1-sol` / high |
 | `agents/transcript-auditor.md` | Session evidence for `retro` | `claude-code/claude-opus-5-5` / medium |
-| `agents/Explore.md` | Overrides the built-in `Explore` for read-only exploration | `openai-codex/gpt-6-luna` / low |
-| `agents/general-purpose.md` | Overrides the built-in `general-purpose`, the default type for workflow `agent()` calls; all built-in tools and web tools, no nesting | `openai-codex/gpt-6.1-terra` / medium |
+| `agents/Explore.md` | Overrides the built-in `Explore` for read-only exploration | `openai/gpt-6-luna` / low |
+| `agents/general-purpose.md` | Overrides the built-in `general-purpose`, the default type for workflow `agent()` calls; all built-in tools and web tools, no nesting | `openai/gpt-6.1-terra` / medium |
 | `agents/skeptic.md` | Cold, read-only red-team or second independent read | caller's choice (inherits the session model when unset) |
 | `agents/Plan.md` | Disables the built-in `Plan` agent | — |
 | `agents/explorer.md` | Retired; shipped disabled so an earlier copy stops being advertised | — |
