@@ -91,7 +91,7 @@ lemonpi owns these settings and files under your Pi agent directory:
 
 - The default model `claude-code/claude-opus-5-5`: only `defaultProvider` and `defaultModel` in `settings.json`.
 - The OpenAI model metadata declared in `src/owned-config/openai-models.js`, merged into `models.json` for both `openai` (API) and `openai-codex` (ChatGPT sign-in).
-- The subagent definitions in `agents/`, listed in [Subagents](#subagents) below.
+- The subagent definitions in `agents/`, listed in [Subagents](#subagents) below, including the `agents/general-purpose.md` override.
 - The pi-subagents settings: `subagents.json`.
 - The pi-tasks settings: `tasks-config.json`.
 - The pi-footer config: `extensions/pi-footer.json`.
@@ -118,13 +118,16 @@ Each agent maps to a role in the workflow skills (`implement`, `implement-spec`,
 | `agents/researcher.md` | Background research with web tools and the `research` skill preloaded | `openai-codex/gpt-6.1-sol` / high |
 | `agents/transcript-auditor.md` | Session evidence for `retro` | `claude-code/claude-opus-5-5` / medium |
 | `agents/Explore.md` | Overrides the built-in `Explore` for read-only exploration | `openai-codex/gpt-6-luna` / low |
+| `agents/general-purpose.md` | Overrides the built-in `general-purpose`, the default type for workflow `agent()` calls; all built-in tools and web tools, no nesting | `openai-codex/gpt-6.1-terra` / medium |
 | `agents/skeptic.md` | Cold, read-only red-team or second independent read | caller's choice (inherits the session model when unset) |
 | `agents/Plan.md` | Disables the built-in `Plan` agent | — |
 | `agents/explorer.md` | Retired; shipped disabled so an earlier copy stops being advertised | — |
 
-Agents that ship disabled stay in place, because removing a file lemonpi stops shipping would leave it as your file. A `tools` list narrows only built-in tools; extension tools (tasks, questions, web) still surface, and `ext:` selectors did not narrow them on Pi 1.4.0. So every agent except `researcher` and `scout` sets `extensions: false`, and those two exclude only the task and question extensions to keep their web tools.
+Agents that ship disabled stay in place, because removing a file lemonpi stops shipping would leave it as your file. A `tools` list narrows only built-in tools; extension tools (tasks, questions, web) still surface, and `ext:` selectors did not narrow them on Pi 1.4.0. So every agent except `researcher`, `scout` and `general-purpose` sets `extensions: false`, and those three load only `pi-web-access` (`extensions: [pi-web-access]`) to keep their web tools. Checked on Pi 1.7.0 with pi-subagents 0.26.3: an agent so scoped still gets `web_search`, and a `claude-code/*` or `openai-codex/*` model still resolves without `pi-claude-code` loaded in the subagent, because models resolve through the main session's registry.
 
-`subagents.json` makes an unknown `subagent_type` fail instead of falling back to `general-purpose`; fails startup on a broken agent file; caps nesting at one level; shows each agent's model and cost; reports subagent spend to `/cost`; and gives agents 8 grace turns at their turn limit. `tasks-config.json` keeps task files under the agent directory instead of each repository, leaves auto-cascade off (`implement-spec` owns the ticket frontier), and collapses completed tasks.
+The built-in `general-purpose` has every tool and extension, inherits the main session's model and thinking, and is what a workflow `agent()` runs when it names no `agentType`. lemonpi overrides it rather than setting `disableDefaultAgents`, because under `fallbackSubagent: none` those calls would then fail. The override pins GPT-6.1 Terra at medium, a model no writer, reviewer or verifier uses, and like every other shipped agent it replaces the parent prompt, so its body tells it to read `AGENTS.md` itself. It sets no `allowed_subagents`, matching `maxSubagentDepth: 1`.
+
+`subagents.json` makes an unknown `subagent_type` fail instead of falling back to `general-purpose`; fails startup on a broken agent file; caps nesting at one level; shows each agent's model and cost; reports subagent spend to `/cost`; gives agents 8 grace turns at their turn limit; and sets `workflowToolExposure: "skill"`, so the `SubagentWorkflow` tool description is a one-line pointer to the `workflow-authoring` skill instead of its ~4k-token script reference, since workflows run only on explicit opt-in. Grace turns apply only to an agent with a turn limit, and lemonpi sets no `defaultMaxTurns`, so the limits sit on the agents whose job is bounded reading: `Explore` 30, `transcript-auditor` 40 and `scout` 60 (it writes a notes file per question). Builders, reviewers, verifiers and researchers stay unlimited, because cutting them off mid-task costs more than the turns saved. `tasks-config.json` keeps task files under the agent directory instead of each repository, leaves auto-cascade off (`implement-spec` owns the ticket frontier), and collapses completed tasks.
 
 ### OpenAI models
 

@@ -2,6 +2,7 @@ const shippedFiles = [
   'agents/Explore.md',
   'agents/Plan.md',
   'agents/explorer.md',
+  'agents/general-purpose.md',
   'agents/implementer.md',
   'agents/merger.md',
   'agents/researcher.md',

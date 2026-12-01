@@ -11,7 +11,7 @@ tools:
   - write
   - bash
 skills: research
-exclude_extensions: pi-tasks, rpiv-ask-user-question
+extensions: [pi-web-access]
 ---
 
 Investigate only the stated question, following the `research` skill: you are the delegated agent it describes. Prefer primary sources: official documentation, specifications, source code, and first-party APIs. Distinguish observed facts from inference, and cite every material claim.

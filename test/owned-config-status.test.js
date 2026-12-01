@@ -97,6 +97,7 @@ test('shipped agents pin the agreed model and thinking level', async () => {
     ['reviewer', 'openai-codex/gpt-6-astra', 'high'],
     ['transcript-auditor', 'claude-code/claude-opus-5-5', 'medium'],
     ['verifier', 'openai-codex/gpt-6.1-sol', 'high'],
+    ['general-purpose', 'openai-codex/gpt-6.1-terra', 'medium'],
   ]) {
     const field = frontMatterOf(await readShippedAgent(agent), agent);
     assert.equal(field('model'), model, `${agent} model`);
@@ -116,6 +117,35 @@ test('retired and unused agents ship disabled so they stop being advertised', as
   }
 });
 
+test('researcher and general-purpose load only the web extension', async () => {
+  for (const agent of ['researcher', 'general-purpose']) {
+    const field = frontMatterOf(await readShippedAgent(agent), agent);
+    assert.equal(field('extensions'), '[pi-web-access]', `${agent} extensions`);
+    assert.equal(field('exclude_extensions'), undefined, `${agent} exclude_extensions`);
+  }
+});
+
+test('bounded agents set max_turns so graceTurns applies', async () => {
+  for (const [agent, maxTurns] of [
+    ['Explore', '30'],
+    ['transcript-auditor', '40'],
+    ['scout', '60'],
+  ]) {
+    const field = frontMatterOf(await readShippedAgent(agent), agent);
+    assert.equal(field('max_turns'), maxTurns, `${agent} max_turns`);
+  }
+});
+
+test('the general-purpose override keeps defaults usable without nesting', async () => {
+  const contents = await readShippedAgent('general-purpose');
+  const field = frontMatterOf(contents, 'general-purpose');
+  assert.equal(field('enabled'), undefined, 'general-purpose is enabled');
+  assert.equal(field('allowed_subagents'), undefined, 'general-purpose cannot nest');
+  assert.equal(field('prompt_mode'), undefined, 'general-purpose replaces the parent prompt');
+  assert.deepEqual(toolsOf(contents), ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls']);
+  assert.match(contents, /`AGENTS\.md` or `CLAUDE\.md`[^\n]*not in your prompt/);
+});
+
 function toolsOf(contents) {
   return contents.match(/^tools:\s*\n((?:\s+- .*\n)+)/m)?.[1]
     .split('\n').map((line) => line.replace(/^\s+- /, '').trim()).filter(Boolean);
@@ -126,8 +156,8 @@ test('scout writes notes and keeps web tools but cannot edit; merger can edit an
   const scoutField = frontMatterOf(scout, 'scout');
   assert.deepEqual(toolsOf(scout), ['read', 'grep', 'find', 'bash', 'write']);
   assert.equal(scoutField('enabled'), undefined, 'scout is enabled');
-  assert.equal(scoutField('extensions'), undefined, 'scout keeps extension (web) tools');
-  assert.equal(scoutField('exclude_extensions'), 'pi-tasks, rpiv-ask-user-question');
+  assert.equal(scoutField('extensions'), '[pi-web-access]', 'scout loads only the web extension');
+  assert.equal(scoutField('exclude_extensions'), undefined);
 
   const merger = await readShippedAgent('merger');
   const mergerField = frontMatterOf(merger, 'merger');
@@ -138,7 +168,7 @@ test('scout writes notes and keeps web tools but cannot edit; merger can edit an
 
 test('shipped agents name only built-in tools outside ext: selectors', async () => {
   const builtins = new Set(['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls']);
-  for (const agent of ['Explore', 'implementer', 'merger', 'researcher', 'reviewer', 'scout', 'skeptic', 'transcript-auditor', 'verifier']) {
+  for (const agent of ['Explore', 'general-purpose', 'implementer', 'merger', 'researcher', 'reviewer', 'scout', 'skeptic', 'transcript-auditor', 'verifier']) {
     const tools = toolsOf(await readShippedAgent(agent));
     assert.ok(tools?.length, `${agent} lists tools`);
     for (const tool of tools) {
@@ -157,6 +187,7 @@ test('shipped subagents and tasks settings hold the agreed values', async () => 
     showCost: true,
     reportUsage: true,
     graceTurns: 8,
+    workflowToolExposure: 'skill',
   });
   const tasks = JSON.parse(await readFile(new URL('../src/owned-config/shipped-content/tasks-config.json', import.meta.url), 'utf8'));
   assert.deepEqual(tasks, {
