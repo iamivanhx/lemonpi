@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { frontMatterOf } from './helpers/agent-front-matter.js';
 import { createFakeHost } from './helpers/fake-host.js';
 import { run } from '../src/cli.js';
 import { mergeModelsConfig } from '../src/owned-config/models-config.js';
@@ -14,6 +15,7 @@ const shippedFiles = [
   'agents/merger.md',
   'agents/researcher.md',
   'agents/reviewer.md',
+  'agents/scout.md',
   'agents/skeptic.md',
   'agents/transcript-auditor.md',
   'agents/verifier.md',
@@ -102,12 +104,6 @@ test('the shipped agent definitions and footer config are present and named corr
   }
 });
 
-function frontMatterOf(contents, agent) {
-  const frontMatter = contents.match(/^---\s*\n([\s\S]*?)\n---/);
-  assert.ok(frontMatter, `${agent} has front matter`);
-  return (key) => frontMatter[1].match(new RegExp(`^${key}:\\s*(.*?)\\s*$`, 'm'))?.[1];
-}
-
 async function readShippedAgent(agent) {
   return readFile(new URL(`../src/owned-config/shipped-content/agents/${agent}.md`, import.meta.url), 'utf8');
 }
@@ -116,6 +112,8 @@ test('shipped agents pin the agreed model and thinking level', async () => {
   for (const [agent, model, thinking] of [
     ['Explore', 'openai-codex/gpt-6-luna', 'low'],
     ['implementer', 'claude-code/claude-opus-5-5', 'high'],
+    ['merger', 'claude-code/claude-opus-5-5', 'high'],
+    ['scout', 'openai-codex/gpt-6-luna', 'medium'],
     ['researcher', 'openai-codex/gpt-6.1-sol', 'high'],
     ['reviewer', 'openai-codex/gpt-6-astra', 'high'],
     ['transcript-auditor', 'claude-code/claude-opus-5-5', 'medium'],
@@ -133,18 +131,36 @@ test('the skeptic agent leaves its model to the caller', async () => {
 });
 
 test('retired and unused agents ship disabled so they stop being advertised', async () => {
-  for (const agent of ['Plan', 'explorer', 'merger']) {
+  for (const agent of ['Plan', 'explorer']) {
     const field = frontMatterOf(await readShippedAgent(agent), agent);
     assert.equal(field('enabled'), 'false', `${agent} is disabled`);
   }
 });
 
+function toolsOf(contents) {
+  return contents.match(/^tools:\s*\n((?:\s+- .*\n)+)/m)?.[1]
+    .split('\n').map((line) => line.replace(/^\s+- /, '').trim()).filter(Boolean);
+}
+
+test('scout writes notes and keeps web tools but cannot edit; merger can edit and run checks', async () => {
+  const scout = await readShippedAgent('scout');
+  const scoutField = frontMatterOf(scout, 'scout');
+  assert.deepEqual(toolsOf(scout), ['read', 'grep', 'find', 'bash', 'write']);
+  assert.equal(scoutField('enabled'), undefined, 'scout is enabled');
+  assert.equal(scoutField('extensions'), undefined, 'scout keeps extension (web) tools');
+  assert.equal(scoutField('exclude_extensions'), 'pi-tasks, rpiv-ask-user-question');
+
+  const merger = await readShippedAgent('merger');
+  const mergerField = frontMatterOf(merger, 'merger');
+  assert.deepEqual(toolsOf(merger), ['read', 'grep', 'find', 'edit', 'write', 'bash']);
+  assert.equal(mergerField('enabled'), undefined, 'merger is enabled');
+  assert.equal(mergerField('extensions'), 'false');
+});
+
 test('shipped agents name only built-in tools outside ext: selectors', async () => {
   const builtins = new Set(['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls']);
-  for (const agent of ['Explore', 'implementer', 'researcher', 'reviewer', 'skeptic', 'transcript-auditor', 'verifier']) {
-    const contents = await readShippedAgent(agent);
-    const tools = contents.match(/^tools:\s*\n((?:\s+- .*\n)+)/m)?.[1]
-      .split('\n').map((line) => line.replace(/^\s+- /, '').trim()).filter(Boolean);
+  for (const agent of ['Explore', 'implementer', 'merger', 'researcher', 'reviewer', 'scout', 'skeptic', 'transcript-auditor', 'verifier']) {
+    const tools = toolsOf(await readShippedAgent(agent));
     assert.ok(tools?.length, `${agent} lists tools`);
     for (const tool of tools) {
       assert.ok(builtins.has(tool) || tool.startsWith('ext:'), `${agent}: ${tool} is a built-in or ext: selector`);

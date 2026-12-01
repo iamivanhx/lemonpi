@@ -23,6 +23,7 @@ const shippedFiles = [
   'agents/merger.md',
   'agents/researcher.md',
   'agents/reviewer.md',
+  'agents/scout.md',
   'agents/skeptic.md',
   'agents/transcript-auditor.md',
   'agents/verifier.md',
@@ -103,7 +104,7 @@ test('primary machine status shows only default-model owned drift and install re
   ]);
   assert.match(installOutput, /Changed:/);
   // The changed default model is excluded from the OK count alongside three changed packages.
-  assert.match(installOutput, /OK: 19 items/);
+  assert.match(installOutput, /OK: 20 items/);
   const shippedFileStatsAfterInstall = await Promise.all(
     shippedFilePaths.map((path) => stat(path, { bigint: true })),
   );

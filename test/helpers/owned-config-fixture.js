@@ -10,6 +10,7 @@ const shippedFiles = [
   'agents/merger.md',
   'agents/researcher.md',
   'agents/reviewer.md',
+  'agents/scout.md',
   'agents/skeptic.md',
   'agents/transcript-auditor.md',
   'agents/verifier.md',

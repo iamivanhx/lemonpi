@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { frontMatterOf } from './helpers/agent-front-matter.js';
 
 const packages = [
   ['subagents', 'npm:@tintinweb/pi-subagents', 'Required'],
@@ -53,6 +54,7 @@ test('README Owned config section documents ownership and restore behavior', asy
     'agents/merger.md',
     'agents/researcher.md',
     'agents/reviewer.md',
+    'agents/scout.md',
     'agents/skeptic.md',
     'agents/transcript-auditor.md',
     'agents/verifier.md',
@@ -130,4 +132,30 @@ test('README Packages section lists the catalog and its reconciliation promises'
   ]) {
     assert.ok(section.includes(promise), `Packages section covers ${promise}`);
   }
+});
+
+test('README Subagents table lists exactly the shipped agent files with their model and thinking', async () => {
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  const start = readme.indexOf('### Subagents');
+  assert.notEqual(start, -1, 'README has a Subagents section');
+  const section = readme.slice(start, readme.indexOf('\n### ', start + 1));
+  const rows = section.split('\n').filter((line) => line.startsWith('| `agents/'));
+
+  const agentsDir = new URL('../src/owned-config/shipped-content/agents/', import.meta.url);
+  const shipped = (await readdir(agentsDir)).filter((name) => name.endsWith('.md')).sort();
+  const listed = rows.flatMap((row) => [...row.split('|')[1].matchAll(/`agents\/([^`]+)`/g)].map((m) => m[1])).sort();
+  assert.deepEqual(listed, shipped, 'table names every shipped agent file exactly once');
+
+  for (const name of shipped) {
+    const contents = await readFile(new URL(name, agentsDir), 'utf8');
+    const field = frontMatterOf(contents, name);
+    const row = rows.find((line) => line.split('|')[1].includes(`\`agents/${name}\``));
+    const modelCell = row.split('|')[3].trim();
+    if (field('enabled') === 'false') {
+      assert.equal(modelCell, '—', `${name} is disabled`);
+    } else if (field('model')) {
+      assert.equal(modelCell, `\`${field('model')}\` / ${field('thinking')}`, `${name} model / thinking`);
+    }
+  }
+  assert.doesNotMatch(section, /`agents\/merger\.md`[^\n]*Retired/, 'merger is not described as retired');
 });

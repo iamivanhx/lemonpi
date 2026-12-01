@@ -111,6 +111,8 @@ Each agent maps to a role in the workflow skills (`implement`, `implement-spec`,
 | File | Role | Model / thinking |
 | --- | --- | --- |
 | `agents/implementer.md` | Builds one ticket test-first, with the `tdd` skill preloaded | `claude-code/claude-opus-5-5` / high |
+| `agents/merger.md` | Merges one finished implementer branch into the integration branch for `implement-spec`, resolving conflicts and running the checks | `claude-code/claude-opus-5-5` / high |
+| `agents/scout.md` | Explores the codebase and external docs ahead of `implement-spec`, writing notes outside the repo; has web tools and `write` but no `edit` | `openai-codex/gpt-6-luna` / medium |
 | `agents/reviewer.md` | Read-only reviewer for `two-axis-review` | `openai-codex/gpt-6-astra` / high |
 | `agents/verifier.md` | Drives criteria through the real interface; refuses a worktree, since it makes its own baseline | `openai-codex/gpt-6.1-sol` / high |
 | `agents/researcher.md` | Background research with web tools and the `research` skill preloaded | `openai-codex/gpt-6.1-sol` / high |
@@ -118,9 +120,9 @@ Each agent maps to a role in the workflow skills (`implement`, `implement-spec`,
 | `agents/Explore.md` | Overrides the built-in `Explore` for read-only exploration | `openai-codex/gpt-6-luna` / low |
 | `agents/skeptic.md` | Cold, read-only red-team or second independent read | caller's choice (inherits the session model when unset) |
 | `agents/Plan.md` | Disables the built-in `Plan` agent | — |
-| `agents/explorer.md`, `agents/merger.md` | Retired; shipped disabled so an earlier copy stops being advertised | — |
+| `agents/explorer.md` | Retired; shipped disabled so an earlier copy stops being advertised | — |
 
-Agents that ship disabled stay in place, because removing a file lemonpi stops shipping would leave it as your file. A `tools` list narrows only built-in tools; extension tools (tasks, questions, web) still surface, and `ext:` selectors did not narrow them on Pi 1.4.0. So every agent except `researcher` sets `extensions: false`, and `researcher` excludes only the task and question extensions to keep its web tools.
+Agents that ship disabled stay in place, because removing a file lemonpi stops shipping would leave it as your file. A `tools` list narrows only built-in tools; extension tools (tasks, questions, web) still surface, and `ext:` selectors did not narrow them on Pi 1.4.0. So every agent except `researcher` and `scout` sets `extensions: false`, and those two exclude only the task and question extensions to keep their web tools.
 
 `subagents.json` makes an unknown `subagent_type` fail instead of falling back to `general-purpose`; fails startup on a broken agent file; caps nesting at one level; shows each agent's model and cost; reports subagent spend to `/cost`; and gives agents 8 grace turns at their turn limit. `tasks-config.json` keeps task files under the agent directory instead of each repository, leaves auto-cascade off (`implement-spec` owns the ticket frontier), and collapses completed tasks.
 
