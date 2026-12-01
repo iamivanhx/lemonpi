@@ -92,7 +92,7 @@ test('primary machine status shows only default-model owned drift and install re
     ['pi', ['install', 'npm:@heyhuynhgiabuu/pi-pretty', '--no-approve'], fake.tmpdir],
   ]);
   assert.match(installOutput, /Changed:/);
-  // Every owned item and catalog package, minus the changed default model and the three
+  // Every owned item and managed package, minus the changed default model and the three
   // changed packages (ask-user and web-access added, pretty unpinned).
   // (installCalls is pinned to exactly those three above.)
   assert.match(installOutput, new RegExp(`OK: ${ownedItems.length + catalog.length - 1 - installCalls.length} items`));
