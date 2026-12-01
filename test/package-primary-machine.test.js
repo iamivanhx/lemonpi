@@ -3,7 +3,13 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createFakeHost } from './helpers/fake-host.js';
-import { seedOwnedConfigFixture } from './helpers/owned-config-fixture.js';
+import {
+  defaultModelItem,
+  modelsConfigItem,
+  ownedItems,
+  seedOwnedConfigFixture,
+  shippedFiles,
+} from './helpers/owned-config-fixture.js';
 import { run } from '../src/cli.js';
 
 const primaryMachinePackages = [
@@ -13,23 +19,6 @@ const primaryMachinePackages = [
   'git:github.com/earendil-works/pi-review',
   'npm:@tintinweb/pi-subagents',
   'https://github.com/earendil-works/pi-claude-code',
-];
-
-const shippedFiles = [
-  'agents/Explore.md',
-  'agents/Plan.md',
-  'agents/explorer.md',
-  'agents/implementer.md',
-  'agents/merger.md',
-  'agents/researcher.md',
-  'agents/reviewer.md',
-  'agents/scout.md',
-  'agents/skeptic.md',
-  'agents/transcript-auditor.md',
-  'agents/verifier.md',
-  'extensions/pi-footer.json',
-  'subagents.json',
-  'tasks-config.json',
 ];
 
 const primaryMachineSettings = {
@@ -61,9 +50,9 @@ test('primary machine status shows only default-model owned drift and install re
   const initialStatus = fake.stdout.text;
 
   assert.equal(initialStatusCode, 1);
-  const defaultModelDrift = 'default model (claude-code/claude-opus-5-5): drift — differs from shipped — `install` restores it';
+  const defaultModelDrift = `${defaultModelItem}: drift — differs from shipped — \`install\` restores it`;
   assert.equal(initialStatus.split(defaultModelDrift).length - 1, 1, 'default model is the only owned drift');
-  for (const path of ['OpenAI models (models.json)', ...shippedFiles]) {
+  for (const path of [modelsConfigItem, ...shippedFiles]) {
     assert.equal(initialStatus.split(`${path}: ok`).length - 1, 1, `${path} is ok before install`);
   }
   const shippedFilePaths = shippedFiles.map((path) => join(fake.piCodingAgentDir, path));
@@ -103,8 +92,10 @@ test('primary machine status shows only default-model owned drift and install re
     ['pi', ['install', 'npm:@heyhuynhgiabuu/pi-pretty', '--no-approve'], fake.tmpdir],
   ]);
   assert.match(installOutput, /Changed:/);
-  // The changed default model is excluded from the OK count alongside three changed packages.
-  assert.match(installOutput, /OK: 20 items/);
+  // Every owned item and catalog package, minus the changed default model and the three
+  // changed packages (ask-user and web-access added, pretty unpinned).
+  // (installCalls is pinned to exactly those three above.)
+  assert.match(installOutput, new RegExp(`OK: ${ownedItems.length + catalog.length - 1 - installCalls.length} items`));
   const shippedFileStatsAfterInstall = await Promise.all(
     shippedFilePaths.map((path) => stat(path, { bigint: true })),
   );
@@ -137,7 +128,7 @@ test('primary machine status shows only default-model owned drift and install re
   const finalStatus = fake.stdout.text.slice(beforeFinalStatus.length);
 
   assert.equal(finalStatusCode, 0);
-  for (const path of ['default model (claude-code/claude-opus-5-5)', 'OpenAI models (models.json)', ...shippedFiles]) {
+  for (const path of ownedItems) {
     const item = `${path}: ok`;
     assert.equal(finalStatus.split(item).length - 1, 1, `${path} is ok exactly once after install`);
   }

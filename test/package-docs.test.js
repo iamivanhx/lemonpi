@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { frontMatterOf } from './helpers/agent-front-matter.js';
+import { shippedFiles } from './helpers/owned-config-fixture.js';
 
 const packages = [
   ['subagents', 'npm:@tintinweb/pi-subagents', 'Required'],
@@ -45,23 +46,7 @@ test('README Owned config section documents ownership and restore behavior', asy
 
   assert.ok(section.includes('default model `claude-code/claude-opus-5-5`'), 'names the owned default model');
   assert.ok(section.includes('`defaultProvider` and `defaultModel`'), 'limits the model setting ownership');
-  for (const path of [
-    'settings.json',
-    'agents/Explore.md',
-    'agents/Plan.md',
-    'agents/explorer.md',
-    'agents/implementer.md',
-    'agents/merger.md',
-    'agents/researcher.md',
-    'agents/reviewer.md',
-    'agents/scout.md',
-    'agents/skeptic.md',
-    'agents/transcript-auditor.md',
-    'agents/verifier.md',
-    'extensions/pi-footer.json',
-    'subagents.json',
-    'tasks-config.json',
-  ]) {
+  for (const path of ['settings.json', ...shippedFiles]) {
     assert.ok(section.includes(`\`${path}\``), `names owned path ${path}`);
   }
   assert.ok(section.includes('Every other setting and file is never touched or reported'), 'excludes all other settings and files');
