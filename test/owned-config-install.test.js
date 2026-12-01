@@ -16,26 +16,9 @@ import {
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createFakeHost } from './helpers/fake-host.js';
-import { seedOwnedConfigFixture } from './helpers/owned-config-fixture.js';
+import { ownedItems, seedOwnedConfigFixture, shippedFiles } from './helpers/owned-config-fixture.js';
 import { run } from '../src/cli.js';
 import { catalog } from '../src/packages/catalog.js';
-
-const shippedFiles = [
-  'agents/Explore.md',
-  'agents/Plan.md',
-  'agents/explorer.md',
-  'agents/implementer.md',
-  'agents/merger.md',
-  'agents/researcher.md',
-  'agents/reviewer.md',
-  'agents/scout.md',
-  'agents/skeptic.md',
-  'agents/transcript-auditor.md',
-  'agents/verifier.md',
-  'extensions/pi-footer.json',
-  'subagents.json',
-  'tasks-config.json',
-];
 
 async function seedShippedFiles(fake) {
   for (const path of shippedFiles) {
@@ -167,7 +150,7 @@ test('install --dry-run reports no owned changes for a fully matching machine', 
   ));
   assert.equal(code, 0, fake.stdout.text);
   assert.deepEqual(ownedChangeLines, []);
-  assert.match(fake.stdout.text, /OK: 16 items/);
+  assert.match(fake.stdout.text, new RegExp(`OK: ${ownedItems.length} items`));
   assert.deepEqual(await snapshotTree(fake.piCodingAgentDir), before);
   assert.deepEqual(hostWrites, []);
 });
@@ -252,7 +235,7 @@ test('install adds all shipped files to an empty agent directory without backups
     assert.deepEqual(installed, shipped, `${path} matches the shipped bytes`);
     assert.equal(fake.stdout.text.split(`${path}: added`).length - 1, 1);
   }
-  assert.equal((fake.stdout.text.match(/: added/g) ?? []).length, 14);
+  assert.equal((fake.stdout.text.match(/: added/g) ?? []).length, shippedFiles.length);
   assert.match(fake.stdout.text, /default model \(claude-code\/claude-opus-5-5\): set to claude-code\/claude-opus-5-5/);
   assert.doesNotMatch(fake.stdout.text, /openai-codex|gpt-6-luna/);
   await assert.rejects(access(join(fake.piCodingAgentDir, 'lemonpi-backups')));
@@ -310,7 +293,8 @@ test('a second install leaves shipped-file mtimes unchanged and counts every shi
   const secondCode = await run(['install'], fake.host);
 
   assert.equal(secondCode, 0);
-  assert.match(fake.stdout.text, /OK: 24 items/, fake.stdout.text);
+  // Every owned item plus every managed package is ok on the second run.
+  assert.match(fake.stdout.text, new RegExp(`OK: ${ownedItems.length + catalog.length} items`), fake.stdout.text);
   const after = await Promise.all(paths.map((path) => stat(path, { bigint: true })));
   assert.deepEqual(after.map(({ mtimeNs }) => mtimeNs), before.map(({ mtimeNs }) => mtimeNs));
   await assert.rejects(access(join(fake.piCodingAgentDir, 'lemonpi-backups')));
@@ -690,9 +674,10 @@ test('new owned files retain the default final mode after private temporary crea
     const code = await run(['install'], fake.host);
 
     assert.equal(code, 0, fake.stdout.text);
-    assert.equal(created.length, 16);
-    assert.deepEqual(created, Array(16).fill(0o600));
-    for (const path of ['settings.json', 'models.json', ...shippedFiles]) {
+    // settings.json and models.json, plus every shipped file.
+    const createdPaths = ['settings.json', 'models.json', ...shippedFiles];
+    assert.deepEqual(created, createdPaths.map(() => 0o600));
+    for (const path of createdPaths) {
       assert.equal((await stat(join(fake.piCodingAgentDir, path))).mode & 0o777, 0o644, path);
     }
   } finally {

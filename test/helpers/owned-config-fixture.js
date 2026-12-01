@@ -2,7 +2,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { mergeModelsConfig } from '../../src/owned-config/models-config.js';
 
-const shippedFiles = [
+// The expected owned-config inventory, written by hand on purpose: it must not be
+// derived from src/owned-config/manifest.js, or the tests would confirm themselves.
+// test/owned-config-inventory.test.js is the one place that checks it against production.
+
+export const shippedFiles = Object.freeze([
   'agents/Explore.md',
   'agents/Plan.md',
   'agents/explorer.md',
@@ -17,7 +21,17 @@ const shippedFiles = [
   'extensions/pi-footer.json',
   'subagents.json',
   'tasks-config.json',
-];
+]);
+
+export const defaultModelItem = 'default model (claude-code/claude-opus-5-5)';
+export const modelsConfigItem = 'OpenAI models (models.json)';
+
+// Every owned item's display name, in manifest order.
+export const ownedItems = Object.freeze([
+  defaultModelItem,
+  modelsConfigItem,
+  ...shippedFiles,
+]);
 
 export async function seedOwnedConfigFixture(fake, { defaultModel = true } = {}) {
   if (defaultModel) {
