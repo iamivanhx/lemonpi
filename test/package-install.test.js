@@ -139,6 +139,26 @@ test('install stops before package calls when global settings cannot be read', a
   assert.deepEqual(fake.runnerCalls.map(({ command, args }) => [command, args]), [['pi', ['--version']]]);
 });
 
+test('install prints the settings file and JSON syntax reason without echoing source text', async (t) => {
+  const cases = [
+    ['{"packages":["npm:pi-footer",]}', /Unexpected token '\]'/],
+    ['{"password":["p4ss",]}', /Unexpected token '\]'/],
+    ['{"theme":"dark",}', /Expected double-quoted property name in JSON at position 16/],
+  ];
+  for (const [contents, reason] of cases) {
+    const fake = createFakeHost(t);
+    await writeFile(join(fake.piCodingAgentDir, 'settings.json'), contents);
+
+    const code = await run(['install'], fake.host);
+
+    assert.equal(code, 2);
+    assert.match(fake.stdout.text, /Pi settings: can't parse .*settings\.json:/);
+    assert.match(fake.stdout.text, reason);
+    assert.doesNotMatch(`${fake.stdout.text}${fake.stderr.text}`, /p4ss|i-footer",\]/);
+    assert.deepEqual(fake.runnerCalls.map(({ args }) => args), [['--version']]);
+  }
+});
+
 test('install stops after an optional install or unpin leaves settings unreadable', async (t) => {
   const optionalSource = catalogSources[4];
   for (const [label, optionalDeclaration] of [

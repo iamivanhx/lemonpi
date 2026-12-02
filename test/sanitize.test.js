@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { sanitizeDiagnostic } from '../src/sanitize.js';
+
+test('credential names match word parts, not ordinary words or the SSH agent socket', () => {
+  const socket = '/tmp/ssh-agent-test/agent.42';
+  const env = { GIT_AUTHOR_NAME: 'Jane Roe', SSH_AUTH_SOCK: socket };
+  const diagnostic = ['author: Jane', 'commit by Jane Roe failed', `connect ENOENT ${socket}`].join('\n');
+
+  assert.equal(sanitizeDiagnostic(diagnostic, env), diagnostic);
+  assert.equal(sanitizeDiagnostic(`SSH_AUTH_SOCK=${socket}`, env), `SSH_AUTH_SOCK=${socket}`);
+  assert.equal(
+    sanitizeDiagnostic('{"vendorAccessToken":"x","APIKey":"y","db.credentials":"z"}'),
+    '{"vendorAccessToken":[redacted],"APIKey":[redacted],"db.credentials":[redacted]}',
+  );
+});
+
+test('only environment values of at least eight characters are scrubbed from unrelated text', () => {
+  const env = { X_TOKEN_LIMIT: '1', APP_SECRET: 'seventh', SERVICE_API_KEY: 'eightchr' };
+  const diagnostic = 'E401 after 1 retry on line 12 (seventh check): eightchr';
+
+  assert.equal(sanitizeDiagnostic(diagnostic, env), 'E401 after 1 retry on line 12 (seventh check): [redacted]');
+  assert.equal(sanitizeDiagnostic('token="1"', env), 'token=[redacted]');
+});
+
+test('Git SSH remotes are visible without disabling email or URL userinfo redaction', () => {
+  const command = 'pi install git:git@github.com:earendil-works/pi-review --no-approve';
+
+  assert.equal(sanitizeDiagnostic(command), command);
+  assert.equal(sanitizeDiagnostic('Contact git@example.test: login required'), 'Contact [redacted email]: login required');
+  assert.equal(sanitizeDiagnostic('Fetch https://fixture-user:fixture-pass@example.test/repo'), 'Fetch https://[redacted]@example.test/repo');
+});
+
+test('safe JSON and npm syntax survives without exposing bare credential dumps', () => {
+  const parse = `can't parse settings.json: Unexpected token ']', ..."i-footer",]}" is not valid JSON`;
+  const npm = 'npm error need auth This command requires you to be logged in.';
+
+  assert.equal(sanitizeDiagnostic(parse), "can't parse settings.json: Unexpected token ']'");
+  assert.equal(sanitizeDiagnostic(npm), npm);
+  assert.equal(sanitizeDiagnostic('unstructured token output fixture-unstructured-token'), '[diagnostic withheld]');
+  assert.equal(sanitizeDiagnostic('need auth fixture-bare-auth'), '[diagnostic withheld]');
+});

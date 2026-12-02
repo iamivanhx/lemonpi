@@ -1,38 +1,81 @@
 const DIAGNOSTIC_WITHHELD = '[diagnostic withheld]';
+const MIN_ENV_SECRET_LENGTH = 8;
+const JSON_PUNCTUATION = `[]{}:,+'"-`;
+
+function withoutJsonSource(diagnostic) {
+  // V8 may include an excerpt that starts inside a secret value, with no field
+  // name to identify it. Keep the error category and safe punctuation, not the excerpt.
+  return diagnostic.replace(
+    /^(can't parse [^\r\n]+?: )?(?:Unexpected token '([\s\S])', [\s\S]*|"[\s\S]*") is not valid JSON$/,
+    (_match, context, token) => (context ?? '') + (token === undefined
+      ? 'Invalid JSON'
+      : `Unexpected token${JSON_PUNCTUATION.includes(token) ? ` '${token}'` : ''}`),
+  );
+}
+
+function hasAmbiguousCredential(line) {
+  // Exempt only the known safe phrases; a credential elsewhere on the same
+  // line must still be detected, including one immediately before the phrase.
+  const probe = line
+    .replace(/\bUnexpected token '(.)'$/i, (phrase, token) => JSON_PUNCTUATION.includes(token) ? 'JSON syntax error' : phrase)
+    .replace(/\bneed auth This command requires you to be logged in\.$/i, 'npm login required');
+  return /\b(?:credential|token|password|secret|api[\s_-]?key|auth(?:orization)?)\b(?!\s*[:=])\s+\S+/i.test(probe);
+}
+
+function isSecretName(name) {
+  if (name.toUpperCase() === 'SSH_AUTH_SOCK') return false;
+  const parts = name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/([A-Z])([A-Z][a-z])/g, '$1_$2');
+  return /(?:^|[^a-z0-9])(?:credentials?|tokens?|passwords?|secrets?|api[ ._-]*keys?|auth(?:orization)?)(?=$|[^a-z0-9])/i.test(parts);
+}
+
+function redactFields(diagnostic) {
+  const fields = /(?<![A-Za-z0-9._-])["']?((?:(?:organization|org)[_ -]*id|api +key)(?![A-Za-z0-9._-])|[A-Za-z0-9._-]+)["']?\s*[:=]\s*/gi;
+  const quoted = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/y;
+  let redacted = '';
+  let end = 0;
+  for (let field; (field = fields.exec(diagnostic));) {
+    const name = field[1];
+    if (!isSecretName(name) && !/^(?:organization|org)[_ -]*id$/i.test(name)) continue;
+
+    redacted += diagnostic.slice(end, field.index) + field[0];
+    quoted.lastIndex = fields.lastIndex;
+    // Only a complete quoted scalar has a reliable end. For unquoted, structured,
+    // or truncated values, withhold the rest rather than guessing a delimiter.
+    if (!quoted.test(diagnostic)) return redacted + DIAGNOSTIC_WITHHELD;
+    redacted += '[redacted]';
+    fields.lastIndex = end = quoted.lastIndex;
+  }
+  return redacted + diagnostic.slice(end);
+}
 
 export function sanitizeDiagnostic(value, env = {}) {
   const secrets = Object.entries(env)
-    .filter(([key, secret]) => /credential|token|password|secret|api.?key|auth/i.test(key) && typeof secret === 'string' && secret.length > 0)
+    .filter(([key, secret]) => isSecretName(key) && typeof secret === 'string' && secret.length >= MIN_ENV_SECRET_LENGTH)
     .map(([, secret]) => secret)
     .sort((left, right) => right.length - left.length);
 
-  let diagnostic = String(value)
+  let diagnostic = withoutJsonSource(String(value))
     .replace(/-----BEGIN ([A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----[\s\S]*?(?:-----END \1-----|$)/gi, DIAGNOSTIC_WITHHELD);
   for (const secret of secrets) diagnostic = diagnostic.split(secret).join('[redacted]');
-  diagnostic = diagnostic.replace(
-    /(["']?(?:(?:organization|org)[_\s-]*id|[A-Za-z0-9._-]*(?:credential|token|password|secret|api[\s_-]?key|auth(?:orization)?)[A-Za-z0-9._-]*)["']?\s*[:=]\s*)(?:("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')|[\s\S]*)/gi,
-    // Only a complete quoted scalar has a reliable end. For unquoted, structured,
-    // or truncated values, withhold the rest rather than guessing a delimiter.
-    (_match, field, quotedValue) => `${field}${quotedValue === undefined ? DIAGNOSTIC_WITHHELD : '[redacted]'}`,
-  );
 
-  return diagnostic.split(/\r?\n/).map((originalLine) => {
+  return redactFields(diagnostic).split(/\r?\n/).map((originalLine) => {
     if (/\bprivate key\b|-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/i.test(originalLine)) {
       return DIAGNOSTIC_WITHHELD;
     }
 
     let line = originalLine
       .replace(/(https?:\/\/)[^/@\s]+@/gi, '$1[redacted]@')
-      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted email]')
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, (address, offset, text) => (
+        /^git@/i.test(address) && /^:[\w.-]+\/[\w.-]+/.test(text.slice(offset + address.length))
+          ? address
+          : '[redacted email]'
+      ))
       .replace(/\borg[-_][A-Za-z0-9_-]+/gi, '[redacted org ID]')
       .replace(/\bauthorization\s*:\s*[^\r\n]*/gi, 'Authorization: [redacted]')
       .replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [redacted]')
       .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|sk[-_](?:live[-_])?[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{12,})\b/g, '[redacted token]')
       .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[redacted token]');
 
-    if (/\b(?:credential|token|password|secret|api[\s_-]?key|auth(?:orization)?)\b(?!\s*[:=])\s+\S+/i.test(line)) {
-      return DIAGNOSTIC_WITHHELD;
-    }
-    return line;
+    return hasAmbiguousCredential(line) ? DIAGNOSTIC_WITHHELD : line;
   }).join('\n');
 }
