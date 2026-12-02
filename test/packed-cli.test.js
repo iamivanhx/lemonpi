@@ -44,14 +44,19 @@ test('the packed CLI runs and applies its shipped config outside the checkout', 
   await mkdir(fakeBin);
   const npmFlags = ['--offline', '--cache', join(scratch, 'npm-cache')];
 
-  const [{ filename, files }] = JSON.parse(await run('npm', [
+  const packReport = JSON.parse(await run('npm', [
     'pack', '--json', '--pack-destination', scratch, ...npmFlags,
   ], { cwd: checkout }));
+  // npm 12 keys the report by package name; earlier versions return an array.
+  const packages = Array.isArray(packReport) ? packReport : Object.values(packReport);
+  assert.equal(packages.length, 1, 'npm pack must report exactly one tarball');
+  const [{ filename, files }] = packages;
   const unexpectedFiles = files.map(({ path }) => path).filter((path) => !isReleaseFile(path));
   assert.deepEqual(unexpectedFiles, [], 'the tarball must not include development files');
 
   await run('npm', [
-    'install', join(scratch, filename), '--ignore-scripts', '--no-audit', '--no-fund', ...npmFlags,
+    'install', join(scratch, filename), '--prefix', consumer, '--global=false', '--bin-links',
+    '--ignore-scripts', '--no-audit', '--no-fund', ...npmFlags,
   ], { cwd: consumer });
 
   // Packages are already declared; only the real lemonpi bin should change Pi state.

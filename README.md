@@ -26,6 +26,12 @@ lemonpi configures an existing Pi with Ivan's packages, settings, subagent defin
 npx github:iamivanhx/lemonpi
 ```
 
+npm 12 blocks Git dependencies by default. To allow this GitHub install for this invocation only, run:
+
+```sh
+npx --allow-git=root github:iamivanhx/lemonpi
+```
+
 ## Commands and flags
 
 `install` is the default command when no command is specified.
