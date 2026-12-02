@@ -4,6 +4,13 @@ lemonpi is a configuration-only installer that customizes an existing Pi with Iv
 
 ## Language
 
+**lemonpi release**:
+A numbered version of lemonpi and the Pi setup it declares, distinct from the releases of individual managed packages.
+
+**Changeset**:
+A PR’s release decision for lemonpi: either a user-facing changelog note with a patch, minor, or major bump, or an explicit declaration that there is nothing to release.
+_Avoid_: commit summary
+
 **Managed package**:
 A Pi package listed in lemonpi's catalog, which lemonpi installs when missing and keeps on its latest release, never pinned.
 _Avoid_: catalog package, owned package
