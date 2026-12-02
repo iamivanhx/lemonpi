@@ -56,3 +56,14 @@ test('tab-separated credential names still protect unquoted and multiline values
   );
   assert.equal(sanitizeDiagnostic('"organization\tid":"fixture-id"'), '"organization\tid":[redacted]');
 });
+
+test('Git SSH hosts and slugs are not mistaken for field names or organization IDs', () => {
+  for (const host of ['github.com', 'auth.example.test']) {
+    const remote = `git@${host}:org-tools/pi-review`;
+    assert.equal(sanitizeDiagnostic(remote), remote);
+  }
+  assert.equal(
+    sanitizeDiagnostic('git@github.com:org-tools/ghp_fixtureTokenValue123456789'),
+    'git@github.com:org-tools/[redacted token]',
+  );
+});

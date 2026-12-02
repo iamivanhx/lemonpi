@@ -3,6 +3,11 @@ const MIN_ENV_SECRET_LENGTH = 8;
 const JSON_PUNCTUATION = `[]{}:,+'"-`;
 const ORG_ID_NAME = String.raw`(?:organization|org)[_\s-]*id`;
 const orgIdName = new RegExp(`^${ORG_ID_NAME}$`, 'i');
+const GIT_SSH_REMOTE = String.raw`(?<![A-Z0-9._%+-])git@[A-Z0-9.-]+:[\w.-]+\/[\w.-]+`;
+const emailOrOrgId = new RegExp(
+  String.raw`(${GIT_SSH_REMOTE})|([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})|\borg[-_][A-Za-z0-9_-]+`,
+  'gi',
+);
 
 function withoutJsonSource(diagnostic) {
   // V8 may include an excerpt that starts inside a secret value, with no field
@@ -32,7 +37,7 @@ function isSecretName(name) {
 
 function redactFields(diagnostic) {
   const fields = new RegExp(
-    String.raw`(?<![A-Za-z0-9._-])["']?((?:${ORG_ID_NAME}|api\s+keys?)(?![A-Za-z0-9._-])|[A-Za-z0-9._-]+)["']?\s*[:=]\s*`,
+    String.raw`${GIT_SSH_REMOTE}|(?<![A-Za-z0-9._-])["']?((?:${ORG_ID_NAME}|api\s+keys?)(?![A-Za-z0-9._-])|[A-Za-z0-9._-]+)["']?\s*[:=]\s*`,
     'gi',
   );
   const quoted = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/y;
@@ -40,7 +45,7 @@ function redactFields(diagnostic) {
   let end = 0;
   for (let field; (field = fields.exec(diagnostic));) {
     const name = field[1];
-    if (!isSecretName(name) && !orgIdName.test(name)) continue;
+    if (name === undefined || (!isSecretName(name) && !orgIdName.test(name))) continue;
 
     redacted += diagnostic.slice(end, field.index) + field[0];
     quoted.lastIndex = fields.lastIndex;
@@ -70,12 +75,8 @@ export function sanitizeDiagnostic(value, env = {}) {
 
     let line = originalLine
       .replace(/(https?:\/\/)[^/@\s]+@/gi, '$1[redacted]@')
-      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, (address, offset, text) => (
-        /^git@/i.test(address) && /^:[\w.-]+\/[\w.-]+/.test(text.slice(offset + address.length))
-          ? address
-          : '[redacted email]'
-      ))
-      .replace(/\borg[-_][A-Za-z0-9_-]+/gi, '[redacted org ID]')
+      // SSH coordinates disambiguate emails and org IDs, but not actual tokens.
+      .replace(emailOrOrgId, (_match, remote, email) => remote ?? (email ? '[redacted email]' : '[redacted org ID]'))
       .replace(/\bauthorization\s*:\s*[^\r\n]*/gi, 'Authorization: [redacted]')
       .replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [redacted]')
       .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|sk[-_](?:live[-_])?[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{12,})\b/g, '[redacted token]')
