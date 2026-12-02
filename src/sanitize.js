@@ -24,8 +24,8 @@ function hasAmbiguousCredential(line) {
 
 function isSecretName(name) {
   if (name.toUpperCase() === 'SSH_AUTH_SOCK') return false;
-  const parts = name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/([A-Z])([A-Z][a-z])/g, '$1_$2');
-  return /(?:^|[^a-z0-9])(?:credentials?|tokens?|passwords?|secrets?|api[ ._-]*keys?|auth(?:orization)?)(?=$|[^a-z0-9])/i.test(parts);
+  const normalizedName = name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/([A-Z])([A-Z][a-z])/g, '$1_$2');
+  return /(?:^|[^a-z0-9])(?:credentials?|tokens?|passwords?|secrets?|api[ ._-]*keys?|auth(?:orization)?)(?=$|[^a-z0-9])/i.test(normalizedName);
 }
 
 function redactFields(diagnostic) {
