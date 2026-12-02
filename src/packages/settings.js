@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { jsonParseReason } from '../sanitize.js';
 import { identifySource } from './identity.js';
 
 function unreadable(path, error) {
@@ -24,7 +25,7 @@ export async function readSettings(ctx, path = join(ctx.agentDir, 'settings.json
   try {
     settings = JSON.parse(contents.replace(/^\uFEFF/, ''));
   } catch (error) {
-    return unreadable(path, error.message);
+    return unreadable(path, jsonParseReason(error.message));
   }
 
   if (settings === null || typeof settings !== 'object' || Array.isArray(settings)) {
