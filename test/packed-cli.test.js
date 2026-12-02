@@ -12,6 +12,16 @@ import { shippedFiles } from './helpers/owned-config-fixture.js';
 const exec = promisify(execFile);
 const checkout = fileURLToPath(new URL('../', import.meta.url));
 const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+const shippedRoot = 'src/owned-config/shipped-content';
+const shippedPaths = new Set(shippedFiles.map((path) => `${shippedRoot}/${path}`));
+
+function isReleaseFile(path) {
+  if (path === 'package.json' || /^(?:readme|licen[cs]e)(?:\.[^/]+)?$/i.test(path)) return true;
+  if (shippedPaths.has(path)) return true;
+  return /^(?:bin|src)\/.+\.js$/.test(path)
+    && !/\/(?:__tests__|tests?|docs|research)\//.test(path)
+    && !/\.(?:test|spec)\.js$/.test(path);
+}
 
 async function run(command, args, options) {
   try {
@@ -37,8 +47,8 @@ test('the packed CLI runs and applies its shipped config outside the checkout', 
   const [{ filename, files }] = JSON.parse(await run('npm', [
     'pack', '--json', '--pack-destination', scratch, ...npmFlags,
   ], { cwd: checkout }));
-  const packedRoots = [...new Set(files.map(({ path }) => path.split('/')[0]))].sort();
-  assert.deepEqual(packedRoots, ['README.md', 'bin', 'package.json', 'src']);
+  const unexpectedFiles = files.map(({ path }) => path).filter((path) => !isReleaseFile(path));
+  assert.deepEqual(unexpectedFiles, [], 'the tarball must not include development files');
 
   await run('npm', [
     'install', join(scratch, filename), '--ignore-scripts', '--no-audit', '--no-fund', ...npmFlags,
@@ -68,7 +78,7 @@ test('the packed CLI runs and applies its shipped config outside the checkout', 
   assert.match(status, /^Result: ok — exit 0/m);
 
   for (const path of shippedFiles) {
-    const packaged = join(consumer, 'node_modules', 'lemonpi', 'src', 'owned-config', 'shipped-content', path);
+    const packaged = join(consumer, 'node_modules', 'lemonpi', shippedRoot, path);
     assert.deepEqual(await readFile(join(agentDir, path)), await readFile(packaged), path);
   }
 });
