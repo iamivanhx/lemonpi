@@ -35,10 +35,15 @@ function hasAmbiguousCredential(line) {
   return /\b(?:credential|token|password|secret|api[\s_-]?key|auth(?:orization)?)\b(?!\s*[:=])\s+\S+/i.test(probe);
 }
 
+// Names that contain a credential keyword but hold no credential.
+const NON_SECRET_NAMES = new Set(['SSH_AUTH_SOCK']);
+
 function isSecretName(name) {
-  if (name.toUpperCase() === 'SSH_AUTH_SOCK') return false;
-  const normalizedName = name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/([A-Z])([A-Z][a-z])/g, '$1_$2');
-  return /(?:^|[^a-z0-9])(?:credentials?|tokens?|passwords?|secrets?|api[\s._-]*keys?|auth(?:orization)?)(?=$|[^a-z0-9])/i.test(normalizedName);
+  if (NON_SECRET_NAMES.has(name.toUpperCase())) return false;
+  // Match keywords anywhere in the name, so one-word names such as `_authtoken`
+  // or `GITHUBTOKEN` are caught. "author" is the one keyword-bearing word that
+  // names no credential, unless it continues as "authorization".
+  return /credential|token|password|secret|api[\s._-]*key|auth(?!or(?!i[sz]ation))/i.test(name);
 }
 
 function redactFields(diagnostic) {

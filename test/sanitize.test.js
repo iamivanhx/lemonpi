@@ -15,6 +15,23 @@ test('credential names match word parts, not ordinary words or the SSH agent soc
   );
 });
 
+test('one-word credential names in a single case are still redacted', () => {
+  assert.equal(sanitizeDiagnostic('accesstoken=abc123'), 'accesstoken=[diagnostic withheld]');
+  assert.equal(sanitizeDiagnostic('{"clientsecret": "zzz"}'), '{"clientsecret": [redacted]}');
+  assert.equal(
+    sanitizeDiagnostic('//registry.npmjs.org/:_authtoken=npm_abcdef'),
+    '//registry.npmjs.org/:_authtoken=[diagnostic withheld]',
+  );
+  assert.equal(sanitizeDiagnostic('authtoken: xyz'), 'authtoken: [diagnostic withheld]');
+  assert.equal(sanitizeDiagnostic('"authorization": "x"'), '"authorization": [redacted]');
+
+  const env = { GITHUBTOKEN: 'fixture-github-value', NPM_CONFIG__AUTHTOKEN: 'fixture-npm-value' };
+  assert.equal(
+    sanitizeDiagnostic('fetch failed with fixture-github-value and fixture-npm-value', env),
+    'fetch failed with [redacted] and [redacted]',
+  );
+});
+
 test('only environment values of at least eight characters are scrubbed from unrelated text', () => {
   const env = { X_TOKEN_LIMIT: '1', APP_SECRET: 'seventh', SERVICE_API_KEY: 'eightchr' };
   const diagnostic = 'E401 after 1 retry on line 12 (seventh check): eightchr';
