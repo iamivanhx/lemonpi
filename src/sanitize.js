@@ -1,7 +1,7 @@
 const DIAGNOSTIC_WITHHELD = '[diagnostic withheld]';
 const MIN_ENV_SECRET_LENGTH = 8;
 const JSON_PUNCTUATION = `[]{}:,+'"-`;
-const ORG_ID_NAME = String.raw`(?:organization|org)[_ -]*id`;
+const ORG_ID_NAME = String.raw`(?:organization|org)[_\s-]*id`;
 const orgIdName = new RegExp(`^${ORG_ID_NAME}$`, 'i');
 
 function withoutJsonSource(diagnostic) {
@@ -27,12 +27,12 @@ function hasAmbiguousCredential(line) {
 function isSecretName(name) {
   if (name.toUpperCase() === 'SSH_AUTH_SOCK') return false;
   const normalizedName = name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/([A-Z])([A-Z][a-z])/g, '$1_$2');
-  return /(?:^|[^a-z0-9])(?:credentials?|tokens?|passwords?|secrets?|api[ ._-]*keys?|auth(?:orization)?)(?=$|[^a-z0-9])/i.test(normalizedName);
+  return /(?:^|[^a-z0-9])(?:credentials?|tokens?|passwords?|secrets?|api[\s._-]*keys?|auth(?:orization)?)(?=$|[^a-z0-9])/i.test(normalizedName);
 }
 
 function redactFields(diagnostic) {
   const fields = new RegExp(
-    String.raw`(?<![A-Za-z0-9._-])["']?((?:${ORG_ID_NAME}|api +key)(?![A-Za-z0-9._-])|[A-Za-z0-9._-]+)["']?\s*[:=]\s*`,
+    String.raw`(?<![A-Za-z0-9._-])["']?((?:${ORG_ID_NAME}|api\s+keys?)(?![A-Za-z0-9._-])|[A-Za-z0-9._-]+)["']?\s*[:=]\s*`,
     'gi',
   );
   const quoted = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/y;

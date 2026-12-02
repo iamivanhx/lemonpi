@@ -48,3 +48,11 @@ test('npm login prose can have an ordinary suffix, but not a bare credential', (
   assert.equal(sanitizeDiagnostic(retry), retry);
   assert.equal(sanitizeDiagnostic(`${login} token fixture-bare-token`), '[diagnostic withheld]');
 });
+
+test('tab-separated credential names still protect unquoted and multiline values', () => {
+  assert.equal(
+    sanitizeDiagnostic('API\tKey:\n  fixture-first-line\n  fixture-second-line'),
+    'API\tKey:\n  [diagnostic withheld]',
+  );
+  assert.equal(sanitizeDiagnostic('"organization\tid":"fixture-id"'), '"organization\tid":[redacted]');
+});
