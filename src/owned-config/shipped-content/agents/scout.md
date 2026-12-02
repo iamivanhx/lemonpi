@@ -2,7 +2,7 @@
 name: scout
 description: Explores the codebase and external docs ahead of implementation and writes Markdown notes to a directory outside the repo for later subagents. Use for implement-spec step 2.
 model: openai/gpt-6-luna
-thinking: medium
+thinking: high
 max_turns: 60
 tools:
   - read

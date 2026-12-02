@@ -1,6 +1,7 @@
 ---
 name: skeptic
-description: Fresh, read-only judge that sees a case cold and tries to break it. Use for red-teaming an idea, an independent blast-radius read, or adversarially checking a claim. Leaves its model to the caller, so a pair can run on different model families.
+description: Fresh, read-only judge that sees a case cold and tries to break it. Use for red-teaming an idea, an independent blast-radius read, or adversarially checking a claim. Runs on GPT-6.2 Astra, a different family from the Claude session and builders; the pinned model outranks a caller's model override.
+model: openai/gpt-6.2-astra
 thinking: high
 tools:
   - read
