@@ -26,3 +26,7 @@ test('package metadata matches the locked Node CLI foundation', () => {
     },
   );
 });
+
+test('package manifest only includes the CLI and its runtime source', () => {
+  assert.deepEqual(manifest.files, ['bin', 'src']);
+});
