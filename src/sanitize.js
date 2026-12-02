@@ -1,6 +1,8 @@
 const DIAGNOSTIC_WITHHELD = '[diagnostic withheld]';
 const MIN_ENV_SECRET_LENGTH = 8;
 const JSON_PUNCTUATION = `[]{}:,+'"-`;
+const ORG_ID_NAME = String.raw`(?:organization|org)[_ -]*id`;
+const orgIdName = new RegExp(`^${ORG_ID_NAME}$`, 'i');
 
 function withoutJsonSource(diagnostic) {
   // V8 may include an excerpt that starts inside a secret value, with no field
@@ -29,13 +31,16 @@ function isSecretName(name) {
 }
 
 function redactFields(diagnostic) {
-  const fields = /(?<![A-Za-z0-9._-])["']?((?:(?:organization|org)[_ -]*id|api +key)(?![A-Za-z0-9._-])|[A-Za-z0-9._-]+)["']?\s*[:=]\s*/gi;
+  const fields = new RegExp(
+    String.raw`(?<![A-Za-z0-9._-])["']?((?:${ORG_ID_NAME}|api +key)(?![A-Za-z0-9._-])|[A-Za-z0-9._-]+)["']?\s*[:=]\s*`,
+    'gi',
+  );
   const quoted = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/y;
   let redacted = '';
   let end = 0;
   for (let field; (field = fields.exec(diagnostic));) {
     const name = field[1];
-    if (!isSecretName(name) && !/^(?:organization|org)[_ -]*id$/i.test(name)) continue;
+    if (!isSecretName(name) && !orgIdName.test(name)) continue;
 
     redacted += diagnostic.slice(end, field.index) + field[0];
     quoted.lastIndex = fields.lastIndex;
