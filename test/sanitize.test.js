@@ -40,3 +40,11 @@ test('safe JSON and npm syntax survives without exposing bare credential dumps',
   assert.equal(sanitizeDiagnostic('unstructured token output fixture-unstructured-token'), '[diagnostic withheld]');
   assert.equal(sanitizeDiagnostic('need auth fixture-bare-auth'), '[diagnostic withheld]');
 });
+
+test('npm login prose can have an ordinary suffix, but not a bare credential', () => {
+  const login = 'npm error need auth This command requires you to be logged in.';
+  const retry = `${login} (retrying)`;
+
+  assert.equal(sanitizeDiagnostic(retry), retry);
+  assert.equal(sanitizeDiagnostic(`${login} token fixture-bare-token`), '[diagnostic withheld]');
+});

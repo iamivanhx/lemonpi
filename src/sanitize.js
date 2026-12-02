@@ -20,7 +20,7 @@ function hasAmbiguousCredential(line) {
   // line must still be detected, including one immediately before the phrase.
   const probe = line
     .replace(/\bUnexpected token '(.)'$/i, (phrase, token) => JSON_PUNCTUATION.includes(token) ? 'JSON syntax error' : phrase)
-    .replace(/\bneed auth This command requires you to be logged in\.$/i, 'npm login required');
+    .replace(/\bneed auth This command requires you to be logged in\.(?=\s|$)/gi, 'npm login required');
   return /\b(?:credential|token|password|secret|api[\s_-]?key|auth(?:orization)?)\b(?!\s*[:=])\s+\S+/i.test(probe);
 }
 
