@@ -20,13 +20,13 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Node 20.9.0 for the rejection test
-        if: matrix.os == 'ubuntu-latest' && matrix.node == '22.19.0'
+        if: &runs_old_node_test matrix.os == 'ubuntu-latest' && matrix.node == '22.19.0'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '20.9.0'
           package-manager-cache: false
       - name: Save the Node 20.9.0 executable path
-        if: matrix.os == 'ubuntu-latest' && matrix.node == '22.19.0'
+        if: *runs_old_node_test
         shell: bash
         run: |
           old_node=$(command -v node)
