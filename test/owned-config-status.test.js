@@ -89,15 +89,17 @@ async function readShippedAgent(agent) {
 
 test('shipped agents pin the agreed model and thinking level', async () => {
   for (const [agent, model, thinking] of [
-    ['Explore', 'openai/gpt-6-luna', 'low'],
+    ['Explore', 'openai/gpt-6-luna', 'high'],
     ['implementer', 'claude-code/claude-opus-5-5', 'high'],
     ['merger', 'claude-code/claude-opus-5-5', 'high'],
-    ['scout', 'openai/gpt-6-luna', 'medium'],
+    ['scout', 'openai/gpt-6-luna', 'high'],
     ['researcher', 'openai/gpt-6.2-sol', 'high'],
     ['reviewer', 'openai/gpt-6.2-astra', 'high'],
     ['transcript-auditor', 'claude-code/claude-opus-5-5', 'medium'],
     ['verifier', 'openai/gpt-6.2-sol', 'high'],
     ['general-purpose', 'openai/gpt-6.1-terra', 'medium'],
+    ['Plan', 'claude-code/claude-fable-5-2', 'high'],
+    ['skeptic', 'openai/gpt-6.2-astra', 'high'],
   ]) {
     const field = frontMatterOf(await readShippedAgent(agent), agent);
     assert.equal(field('model'), model, `${agent} model`);
@@ -105,13 +107,8 @@ test('shipped agents pin the agreed model and thinking level', async () => {
   }
 });
 
-test('the skeptic agent leaves its model to the caller', async () => {
-  const field = frontMatterOf(await readShippedAgent('skeptic'), 'skeptic');
-  assert.equal(field('model'), undefined);
-});
-
 test('retired and unused agents ship disabled so they stop being advertised', async () => {
-  for (const agent of ['Plan', 'explorer']) {
+  for (const agent of ['explorer']) {
     const field = frontMatterOf(await readShippedAgent(agent), agent);
     assert.equal(field('enabled'), 'false', `${agent} is disabled`);
   }

@@ -2,7 +2,7 @@
 name: Explore
 description: Read-only, bounded exploration that returns evidence and context pointers. Use to locate code, trace a symbol, or gather the files a later worker should read.
 model: openai/gpt-6-luna
-thinking: low
+thinking: high
 max_turns: 30
 tools:
   - read

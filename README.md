@@ -112,15 +112,15 @@ Each agent maps to a role in the workflow skills (`implement`, `implement-spec`,
 | --- | --- | --- |
 | `agents/implementer.md` | Builds one ticket test-first, with the `tdd` skill preloaded | `claude-code/claude-opus-5-5` / high |
 | `agents/merger.md` | Merges one finished implementer branch into the integration branch for `implement-spec`, resolving conflicts and running the checks | `claude-code/claude-opus-5-5` / high |
-| `agents/scout.md` | Explores the codebase and external docs ahead of `implement-spec`, writing notes outside the repo; has web tools and `write` but no `edit` | `openai/gpt-6-luna` / medium |
+| `agents/scout.md` | Explores the codebase and external docs ahead of `implement-spec`, writing notes outside the repo; has web tools and `write` but no `edit` | `openai/gpt-6-luna` / high |
 | `agents/reviewer.md` | Read-only reviewer for `two-axis-review` | `openai/gpt-6.2-astra` / high |
 | `agents/verifier.md` | Drives criteria through the real interface; refuses a worktree, since it makes its own baseline | `openai/gpt-6.2-sol` / high |
 | `agents/researcher.md` | Background research with web tools and the `research` skill preloaded | `openai/gpt-6.2-sol` / high |
 | `agents/transcript-auditor.md` | Session evidence for `retro` | `claude-code/claude-opus-5-5` / medium |
-| `agents/Explore.md` | Overrides the built-in `Explore` for read-only exploration | `openai/gpt-6-luna` / low |
+| `agents/Explore.md` | Overrides the built-in `Explore` for read-only exploration | `openai/gpt-6-luna` / high |
 | `agents/general-purpose.md` | Overrides the built-in `general-purpose`, the default type for workflow `agent()` calls; all built-in tools and web tools, no nesting | `openai/gpt-6.1-terra` / medium |
-| `agents/skeptic.md` | Cold, read-only red-team or second independent read | caller's choice (inherits the session model when unset) |
-| `agents/Plan.md` | Disables the built-in `Plan` agent | — |
+| `agents/skeptic.md` | Cold, read-only red-team or second independent read on a model family other than the builders' | `openai/gpt-6.2-astra` / high |
+| `agents/Plan.md` | Overrides the built-in `Plan` for read-only implementation planning | `claude-code/claude-fable-5-2` / high |
 | `agents/explorer.md` | Retired; shipped disabled so an earlier copy stops being advertised | — |
 
 Agents that ship disabled stay in place, because removing a file lemonpi stops shipping would leave it as your file. A `tools` list narrows only built-in tools; extension tools (tasks, questions, web) still surface, and `ext:` selectors did not narrow them on Pi 1.4.0. So every agent except `researcher`, `scout` and `general-purpose` sets `extensions: false`, and those three load only `pi-web-access` (`extensions: [pi-web-access]`) to keep their web tools. Checked on Pi 1.7.0 with pi-subagents 0.26.3: an agent so scoped still gets `web_search`, and a `claude-code/*` model still resolves without `pi-claude-code` loaded in the subagent, because models resolve through the main session's registry.
