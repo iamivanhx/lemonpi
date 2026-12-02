@@ -259,6 +259,25 @@ test('run never invokes the runner for invalid usage', async (t) => {
 
 test('Pi failure diagnostics retain useful details without leaking sensitive values', async (t) => {
   const secret = 'fixture-known-secret-value';
+  const sensitiveValues = {
+    email: 'ivan@example.test',
+    organization: 'org_123456',
+    organizationField: 'org-987654',
+    basic: 'fixture-basic-credential',
+    bearer: 'fixture-bearer-credential',
+    authorization: 'fixture-authorization-credential',
+    apiKey: 'fixture-api-key',
+    password: 'fixture-password',
+    urlUser: 'fixture-user',
+    bareToken: 'fixture-unstructured-token',
+  };
+  const opaqueTokens = [
+    'ghp_fixtureTokenValue123456789',
+    'github_pat_fixtureOpaqueToken0123456789',
+    'sk-live_fixtureSecretValue123456',
+    'xoxb-fixtureOpaqueToken987654',
+    'eyJabcdefghijk.eyJabcdefghijk.signaturevalue123',
+  ];
   const environmentSecrets = [
     'fixture-env-credential',
     'fixture-env-password',
@@ -278,19 +297,19 @@ test('Pi failure diagnostics retain useful details without leaking sensitive val
     runnerResults: [{
       code: 13,
       signal: null,
-      stdout: 'stdout diagnostic is available\nAuthorization: Basic fixture-basic-credential',
+      stdout: `stdout diagnostic is available\nAuthorization: Basic ${sensitiveValues.basic}`,
       stderr: [
         'harmless stderr diagnostic',
         'npm error need auth This command requires you to be logged in.',
         `environment values: ${environmentSecrets.join(' ')}`,
-        `request for ivan@example.test org_123456 failed; token="${secret}"`,
-        'standalone bearer: Bearer fixture-bearer-credential',
-        'opaque forms: ghp_fixtureTokenValue123456789 github_pat_fixtureOpaqueToken0123456789 sk-live_fixtureSecretValue123456 xoxb-fixtureOpaqueToken987654 eyJabcdefghijk.eyJabcdefghijk.signaturevalue123',
-        'config {"apiKey":"fixture-api-key","password":"fixture-password"}',
-        'organizationId="org-987654"',
-        'unstructured token output fixture-unstructured-token',
-        'url https://fixture-user:fixture-password@example.test/path',
-        'Authorization: Bearer fixture-authorization-credential',
+        `request for ${sensitiveValues.email} ${sensitiveValues.organization} failed; token="${secret}"`,
+        `standalone bearer: Bearer ${sensitiveValues.bearer}`,
+        `opaque forms: ${opaqueTokens.join(' ')}`,
+        `config {"apiKey":"${sensitiveValues.apiKey}","password":"${sensitiveValues.password}"}`,
+        `organizationId="${sensitiveValues.organizationField}"`,
+        `unstructured token output ${sensitiveValues.bareToken}`,
+        `url https://${sensitiveValues.urlUser}:${sensitiveValues.password}@example.test/path`,
+        `Authorization: Bearer ${sensitiveValues.authorization}`,
       ].join('\n'),
     }],
   });
@@ -312,7 +331,7 @@ test('Pi failure diagnostics retain useful details without leaking sensitive val
   assert.match(fake.stdout.text, /url https:\/\/\[redacted\]@example\.test\/path/);
   assert.match(fake.stdout.text, /\[diagnostic withheld\]/);
   assert.equal(fake.stdout.text.match(/Authorization: \[redacted\]/g)?.length, 2);
-  for (const sensitive of [secret, ...environmentSecrets, 'ivan@example.test', 'org_123456', 'org-987654', 'ghp_fixtureTokenValue123456789', 'fixture-basic-credential', 'fixture-bearer-credential', 'fixture-authorization-credential', 'github_pat_fixtureOpaqueToken0123456789', 'sk-live_fixtureSecretValue123456', 'xoxb-fixtureOpaqueToken987654', 'eyJabcdefghijk.eyJabcdefghijk.signaturevalue123', 'fixture-api-key', 'fixture-password', 'fixture-user', 'fixture-unstructured-token']) {
+  for (const sensitive of [secret, ...environmentSecrets, ...Object.values(sensitiveValues), ...opaqueTokens]) {
     assert.ok(!fake.stdout.text.includes(sensitive), `summary must not disclose ${sensitive}`);
     assert.ok(!fake.stderr.text.includes(sensitive), `stderr must not disclose ${sensitive}`);
   }
