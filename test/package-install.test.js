@@ -142,8 +142,9 @@ test('install stops before package calls when global settings cannot be read', a
 test('install prints the settings file and JSON syntax reason without echoing source text', async (t) => {
   const cases = [
     ['{"packages":["npm:pi-footer",]}', /Unexpected token '\]'/],
-    ['{"password":["p4ss",]}', /Unexpected token '\]'/],
+    ['{"password":["p4ss",\n]}', /Unexpected token '\]'/],
     ['{"theme":"dark",}', /Expected double-quoted property name in JSON at position 16/],
+    ['undefined', /Invalid JSON/],
   ];
   for (const [contents, reason] of cases) {
     const fake = createFakeHost(t);

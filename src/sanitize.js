@@ -13,11 +13,17 @@ function withoutJsonSource(diagnostic) {
   // V8 may include an excerpt that starts inside a secret value, with no field
   // name to identify it. Keep the error category and safe punctuation, not the excerpt.
   return diagnostic.replace(
-    /^(can't parse [^\r\n]+?: )?(?:Unexpected token '([\s\S])', [\s\S]*|"[\s\S]*") is not valid JSON$/,
+    /^(can't parse .+?: )?(?:Unexpected token '(.)', .*|".*") is not valid JSON$/gm,
     (_match, context, token) => (context ?? '') + (token === undefined
       ? 'Invalid JSON'
       : `Unexpected token${JSON_PUNCTUATION.includes(token) ? ` '${token}'` : ''}`),
   );
+}
+
+export function jsonParseReason(message) {
+  // In a single JSON.parse error, a newline can only come from echoed input.
+  // Flatten it here, not in arbitrary multi-line subprocess output.
+  return withoutJsonSource(message.replace(/[\r\n\u2028\u2029]/g, ' '));
 }
 
 function hasAmbiguousCredential(line) {

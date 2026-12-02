@@ -67,3 +67,14 @@ test('Git SSH hosts and slugs are not mistaken for field names or organization I
     'git@github.com:org-tools/[redacted token]',
   );
 });
+
+test('removing a JSON source excerpt does not consume other diagnostic lines', () => {
+  assert.equal(
+    sanitizeDiagnostic('"starting install"\n"bad input" is not valid JSON'),
+    '"starting install"\nInvalid JSON',
+  );
+  assert.equal(
+    sanitizeDiagnostic(`Unexpected token ']', "[1,]" is not valid JSON\nRetrying\n"bad input" is not valid JSON`),
+    "Unexpected token ']'\nRetrying\nInvalid JSON",
+  );
+});
