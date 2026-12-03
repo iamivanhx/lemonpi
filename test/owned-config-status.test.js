@@ -194,11 +194,12 @@ test('verifier reads the verify skill named in its brief by path', async () => {
   assert.match(contents, /verify skill[^\n]*by (its )?path/);
 });
 
-test('reviewer runs read-only git and the test suite but writes nothing', async () => {
+test('reviewer runs read-only git and the test suite but edits no file', async () => {
   const contents = await readShippedAgent('reviewer');
   assert.deepEqual(toolsOf(contents), ['read', 'grep', 'find', 'bash']);
   assert.doesNotMatch(contents, /run shell commands/);
-  assert.match(contents, /read-only git commands \(`diff`, `log`, `show`, `blame`\)/i);
+  assert.match(contents, /read-only git commands/i);
+  for (const command of ['diff', 'log', 'show', 'blame']) assert.match(contents, new RegExp(`\`${command}\``), `reviewer may run git ${command}`);
   assert.match(contents, /test suite/);
   assert.match(contents, /[Ee]dit no file/);
   assert.match(contents, /no git command that writes/);
