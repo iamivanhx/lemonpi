@@ -164,7 +164,7 @@ test('scout writes notes and keeps web tools but cannot edit; merger can edit an
 });
 
 test('every shipped agent sets skills explicitly to the agreed value', async () => {
-  const agreed = {
+  const expectedSkillsByAgent = {
     Explore: 'false',
     explorer: 'false',
     'general-purpose': 'true',
@@ -180,8 +180,8 @@ test('every shipped agent sets skills explicitly to the agreed value', async () 
   };
   const agentsDir = new URL('../src/owned-config/shipped-content/agents/', import.meta.url);
   const shipped = (await readdir(agentsDir)).filter((name) => name.endsWith('.md')).map((name) => name.replace(/\.md$/, '')).sort();
-  assert.deepEqual(shipped, Object.keys(agreed).sort(), 'every shipped agent has an agreed skills value');
-  for (const [agent, skills] of Object.entries(agreed)) {
+  assert.deepEqual(shipped, Object.keys(expectedSkillsByAgent).sort(), 'every shipped agent has an expected skills value');
+  for (const [agent, skills] of Object.entries(expectedSkillsByAgent)) {
     const contents = await readShippedAgent(agent);
     const field = frontMatterOf(contents, agent);
     assert.equal(field('skills'), skills, `${agent} skills`);
