@@ -9,6 +9,7 @@ tools:
   - grep
   - find
   - bash
+skills: false
 extensions: false
 ---
 

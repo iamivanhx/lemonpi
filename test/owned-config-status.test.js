@@ -163,6 +163,48 @@ test('scout writes notes and keeps web tools but cannot edit; merger can edit an
   assert.equal(mergerField('extensions'), 'false');
 });
 
+test('every shipped agent sets skills explicitly to the agreed value', async () => {
+  const agreed = {
+    Explore: 'false',
+    explorer: 'false',
+    'general-purpose': 'true',
+    implementer: 'tdd',
+    merger: 'false',
+    Plan: 'false',
+    researcher: 'research',
+    reviewer: 'false',
+    scout: 'false',
+    skeptic: 'false',
+    'transcript-auditor': 'false',
+    verifier: 'false',
+  };
+  const agentsDir = new URL('../src/owned-config/shipped-content/agents/', import.meta.url);
+  const shipped = (await readdir(agentsDir)).filter((name) => name.endsWith('.md')).map((name) => name.replace(/\.md$/, '')).sort();
+  assert.deepEqual(shipped, Object.keys(agreed).sort(), 'every shipped agent has an agreed skills value');
+  for (const [agent, skills] of Object.entries(agreed)) {
+    const contents = await readShippedAgent(agent);
+    const field = frontMatterOf(contents, agent);
+    assert.equal(field('skills'), skills, `${agent} skills`);
+    assert.equal(contents.match(/^skills:/gm).length, 1, `${agent} sets skills once`);
+  }
+});
+
+test('verifier reads the verify skill named in its brief by path', async () => {
+  const contents = await readShippedAgent('verifier');
+  assert.match(contents, /verify skill[^\n]*by (its )?path/);
+});
+
+test('reviewer runs read-only git and the test suite but writes nothing', async () => {
+  const contents = await readShippedAgent('reviewer');
+  assert.deepEqual(toolsOf(contents), ['read', 'grep', 'find', 'bash']);
+  assert.doesNotMatch(contents, /run shell commands/);
+  assert.match(contents, /read-only git commands \(`diff`, `log`, `show`, `blame`\)/i);
+  assert.match(contents, /test suite/);
+  assert.match(contents, /[Ee]dit no file/);
+  assert.match(contents, /no git command that writes/);
+  assert.match(contents, /tracker/);
+});
+
 test('shipped agents name only built-in tools outside ext: selectors', async () => {
   const builtins = new Set(['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls']);
   for (const agent of ['Explore', 'general-purpose', 'implementer', 'merger', 'researcher', 'reviewer', 'scout', 'skeptic', 'transcript-auditor', 'verifier']) {

@@ -119,7 +119,7 @@ Each agent maps to a role in the workflow skills (`implement`, `implement-spec`,
 | `agents/implementer.md` | Builds one ticket test-first, with the `tdd` skill preloaded | `claude-code/claude-opus-5-5` / high |
 | `agents/merger.md` | Merges one finished implementer branch into the integration branch for `implement-spec`, resolving conflicts and running the checks | `claude-code/claude-opus-5-5` / high |
 | `agents/scout.md` | Explores the codebase and external docs ahead of `implement-spec`, writing notes outside the repo; has web tools and `write` but no `edit` | `openai/gpt-6-luna` / high |
-| `agents/reviewer.md` | Read-only reviewer for `two-axis-review` | `openai/gpt-6.2-astra` / high |
+| `agents/reviewer.md` | Read-only reviewer for `two-axis-review`; runs read-only git and the test suite, writes nothing | `openai/gpt-6.2-astra` / high |
 | `agents/verifier.md` | Drives criteria through the real interface; refuses a worktree, since it makes its own baseline | `openai/gpt-6.2-sol` / high |
 | `agents/researcher.md` | Background research with web tools and the `research` skill preloaded | `openai/gpt-6.2-sol` / high |
 | `agents/transcript-auditor.md` | Session evidence for `retro` | `claude-code/claude-opus-5-5` / medium |
@@ -130,6 +130,8 @@ Each agent maps to a role in the workflow skills (`implement`, `implement-spec`,
 | `agents/explorer.md` | Retired; shipped disabled so an earlier copy stops being advertised | — |
 
 Agents that ship disabled stay in place, because removing a file lemonpi stops shipping would leave it as your file. A `tools` list narrows only built-in tools; extension tools (tasks, questions, web) still surface, and `ext:` selectors did not narrow them on Pi 1.4.0. So every agent except `researcher`, `scout` and `general-purpose` sets `extensions: false`, and those three load only `pi-web-access` (`extensions: [pi-web-access]`) to keep their web tools. Checked on Pi 1.7.0 with pi-subagents 0.26.3: an agent so scoped still gets `web_search`, and a `claude-code/*` model still resolves without `pi-claude-code` loaded in the subagent, because models resolve through the main session's registry.
+
+Every agent sets `skills:` explicitly, because pi-subagents defaults to `skills: true` and an agent then loads any skill whose description matches its task (a `reviewer` read the whole `two-axis-review` skill its parent had already run). `implementer` preloads `tdd` and `researcher` preloads `research`; `general-purpose` keeps `true` because its tasks are open-ended; every other agent sets `false`. `verifier` reads the repo's `verify-<app>` skill by the path its brief names.
 
 The built-in `general-purpose` has every tool and extension, inherits the main session's model and thinking, and is what a workflow `agent()` runs when it names no `agentType`. lemonpi overrides it rather than setting `disableDefaultAgents`, because under `fallbackSubagent: none` those calls would then fail. The override pins GPT-6.1 Terra at medium, a model no writer, reviewer or verifier uses, and like every other shipped agent it replaces the parent prompt, so its body tells it to read `AGENTS.md` itself. It sets no `allowed_subagents`, matching `maxSubagentDepth: 1`.
 

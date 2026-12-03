@@ -10,6 +10,7 @@ tools:
   - edit
   - write
   - bash
+skills: false
 extensions: false
 ---
 

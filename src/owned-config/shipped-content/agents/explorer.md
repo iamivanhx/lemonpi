@@ -1,6 +1,7 @@
 ---
 name: explorer
 description: Retired by lemonpi; replaced by Explore.
+skills: false
 enabled: false
 ---
 
