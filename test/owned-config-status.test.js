@@ -189,21 +189,31 @@ test('every shipped agent sets skills explicitly to the agreed value', async () 
   }
 });
 
-test('verifier reads the verify skill named in its brief by path', async () => {
+test('verifier reads a named verify skill by path and otherwise follows the CLI or replay', async () => {
   const contents = await readShippedAgent('verifier');
-  assert.match(contents, /verify skill[^\n]*by (its )?path/);
+  assert.match(contents, /[Ii]f [^\n]*brief or repo instructions name a verify skill, read[^\n]*by (its )?path/);
+  assert.match(contents, /[Oo]therwise, follow the supplied CLI or replay/);
 });
 
 test('reviewer runs read-only git and the test suite but edits no file', async () => {
   const contents = await readShippedAgent('reviewer');
-  assert.deepEqual(toolsOf(contents), ['read', 'grep', 'find', 'bash']);
-  assert.doesNotMatch(contents, /run shell commands/);
+  assert.deepEqual(toolsOf(contents)?.sort(), ['bash', 'find', 'grep', 'read']);
+  assert.match(contents, /`git diff` command[^\n]*run it yourself/);
   assert.match(contents, /read-only git commands/i);
-  for (const command of ['diff', 'log', 'show', 'blame']) assert.match(contents, new RegExp(`\`${command}\``), `reviewer may run git ${command}`);
+  for (const command of ['diff', 'log', 'show', 'blame', 'status']) assert.match(contents, new RegExp(`\`${command}\``), `reviewer may run git ${command}`);
   assert.match(contents, /test suite/);
   assert.match(contents, /[Ee]dit no file/);
   assert.match(contents, /no git command that writes/);
-  assert.match(contents, /tracker/);
+  assert.match(contents, /no tracker writes/);
+  assert.match(contents, /[Nn]ever launch another subagent/);
+  assert.match(contents, /state whether you confirmed it by reading or running/);
+});
+
+test('reviewer requires the pinned head and a clean checkout before running tests', async () => {
+  const contents = await readShippedAgent('reviewer');
+  assert.match(contents, /[Bb]efore running tests, check[^\n]*`git rev-parse HEAD`[^\n]*pinned head/);
+  assert.match(contents, /`git --no-optional-locks status --porcelain=v1 --untracked-files=all`[^\n]*empty/);
+  assert.match(contents, /skip the test suite and say why runtime evidence was not collected/);
 });
 
 test('shipped agents name only built-in tools outside ext: selectors', async () => {
