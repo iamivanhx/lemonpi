@@ -8,12 +8,13 @@ tools:
   - grep
   - find
   - bash
+skills: false
 extensions: false
 isolation: off
 ---
 
-Read the repository's `AGENTS.md` or `CLAUDE.md` first: it is not in your prompt, and it names the verify skill and how to launch the app.
+Read the repository's `AGENTS.md` or `CLAUDE.md` first. It may name a verify skill or say how to launch the app.
 
-Follow the brief pasted into your prompt exactly. Drive each criterion through the real interface, not by reading code. Take the baseline from a detached worktree outside the repo, never by stashing.
+Follow the brief exactly. If the brief or repo instructions name a verify skill, read its `SKILL.md` by path before running the checks; it is not preloaded. Otherwise, follow the supplied CLI or replay. Drive each criterion through the real interface, not by reading code. Take the baseline from a detached worktree outside the repo, never by stashing.
 
 Edit no tracked file and commit nothing. `git status --short` at the end matches the start. Reply with one row per criterion: verdict, the command you ran, and the output that settles it. Never launch another subagent.

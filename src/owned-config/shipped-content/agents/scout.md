@@ -10,6 +10,7 @@ tools:
   - find
   - bash
   - write
+skills: false
 extensions: [pi-web-access]
 ---
 

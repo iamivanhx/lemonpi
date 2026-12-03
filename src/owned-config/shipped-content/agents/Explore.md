@@ -10,6 +10,7 @@ tools:
   - find
   - ls
   - bash
+skills: false
 extensions: false
 ---
 

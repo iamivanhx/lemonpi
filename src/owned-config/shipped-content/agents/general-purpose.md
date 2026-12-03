@@ -11,6 +11,7 @@ tools:
   - grep
   - find
   - ls
+skills: true
 extensions: [pi-web-access]
 ---
 
