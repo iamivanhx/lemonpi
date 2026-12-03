@@ -119,7 +119,7 @@ Each agent maps to a role in the workflow skills (`implement`, `implement-spec`,
 | `agents/implementer.md` | Builds one ticket test-first, with the `tdd` skill preloaded | `claude-code/claude-opus-5-5` / high |
 | `agents/merger.md` | Merges one finished implementer branch into the integration branch for `implement-spec`, resolving conflicts and running the checks | `claude-code/claude-opus-5-5` / high |
 | `agents/scout.md` | Explores the codebase and external docs ahead of `implement-spec`, writing notes outside the repo; has web tools and `write` but no `edit` | `openai/gpt-6-luna` / high |
-| `agents/reviewer.md` | Read-only reviewer for `two-axis-review`; runs read-only git and the test suite, writes nothing | `openai/gpt-6.2-astra` / high |
+| `agents/reviewer.md` | Read-only reviewer for `two-axis-review`; runs read-only git and the test suite, edits no file | `openai/gpt-6.2-astra` / high |
 | `agents/verifier.md` | Drives criteria through the real interface; refuses a worktree, since it makes its own baseline | `openai/gpt-6.2-sol` / high |
 | `agents/researcher.md` | Background research with web tools and the `research` skill preloaded | `openai/gpt-6.2-sol` / high |
 | `agents/transcript-auditor.md` | Session evidence for `retro` | `claude-code/claude-opus-5-5` / medium |
