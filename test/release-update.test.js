@@ -208,3 +208,14 @@ test('SIGTERM during the installed release setup stops it and exits 143', async 
   await sleep(1_000);
   assert.throws(() => process.kill(piPid, 0), { code: 'ESRCH' }, 'setup kept running after SIGTERM');
 });
+
+test('an unusable temporary directory stops update with exit 2 before any change', (t) => {
+  const { machine, asset } = olderMachine(t);
+  const before = snapshot(machine.agentDir);
+
+  const result = machine.freshShell('lemonpi update', { FAKE_ASSET: asset, TMPDIR: join(machine.root, 'missing') });
+  assert.equal(result.status, 2, `${result.stderr}\n${result.stdout}`);
+  assert.match(result.stderr, /scratch directory.*CLI and Pi setup were not changed/);
+  assert.equal(machine.freshShell('lemonpi --version').stdout, '0.1.0\n');
+  assert.deepEqual(snapshot(machine.agentDir), before);
+});

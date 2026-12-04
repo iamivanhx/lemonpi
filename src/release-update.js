@@ -60,7 +60,12 @@ export async function updateCli({ argv, version, env, tmpdir, stdout, stderr, si
     return null;
   }
 
-  const directory = await mkdtemp(join(tmpdir, 'lemonpi-update-'));
+  let directory;
+  try {
+    directory = await mkdtemp(join(tmpdir, 'lemonpi-update-'));
+  } catch {
+    return refuse(new Error('Could not create a private scratch directory for the download.'));
+  }
   try {
     let bin;
     try {
@@ -77,6 +82,7 @@ export async function updateCli({ argv, version, env, tmpdir, stdout, stderr, si
     }
     return code;
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    // A leftover scratch directory must not change the reported update result.
+    await rm(directory, { recursive: true, force: true }).catch(() => {});
   }
 }
