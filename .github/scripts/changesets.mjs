@@ -1,7 +1,7 @@
 // Shared rules for one release decision file under .changesets/.
 export const directory = '.changesets/';
 export const decisionPath = /^\.changesets\/[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u;
-export const bumps = ['patch', 'minor', 'major'];
+export const bumpsByIncreasingSeverity = ['patch', 'minor', 'major'];
 
 // Returns { bump, description? } or throws, naming the file.
 export function parseDecision(bytes, path) {
@@ -16,7 +16,7 @@ export function parseDecision(bytes, path) {
     const { bump, description } = decision;
     const fieldCount = Object.keys(decision).length;
     if (bump === 'none' && fieldCount === 1) return { bump };
-    if (bumps.includes(bump) && typeof description === 'string' && description.trim() && fieldCount === 2) {
+    if (bumpsByIncreasingSeverity.includes(bump) && typeof description === 'string' && description.trim() && fieldCount === 2) {
       return { bump, description: description.trim() };
     }
   }

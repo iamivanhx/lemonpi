@@ -31,7 +31,7 @@ Run the **Release PR** workflow from the Actions tab (`workflow_dispatch` on `ma
 
 - The first release is `v0.1.0`, with a baseline summary.
 - Each later release applies the largest pending bump once. For example, two patches and a minor after `v0.2.0` give `v0.3.0`. Each description appears once.
-- `{"bump":"none"}` decisions are consumed without a bump or an entry. If they are all that is pending, no release PR opens.
+- `{"bump":"none"}` decisions are consumed without a bump or an entry. After the first release, if they are all that is pending, no release PR opens.
 
 Each push to `main` reruns the workflow. If a release PR is open, it is rebuilt on the new `main` with all the work now pending, and its new revision reruns the PR checks; results from the old revision do not count. A push never opens a release PR. Neither path merges the PR, creates a tag, or publishes a package: merging it is the maintainer's decision.
 

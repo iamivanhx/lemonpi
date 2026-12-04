@@ -104,8 +104,8 @@ function fakeGitHub({ openPr = null, branchExists = Boolean(openPr), mainSha = '
     const route = `${method} ${path.replace(/\?.*$/u, '')}`;
     if (route === 'GET /repos/o/r/pulls') return state.openPr ? [state.openPr] : [];
     if (route === 'GET /repos/o/r/git/ref/heads/main') return { object: { sha: mainSha } };
-    if (route === 'GET /repos/o/r/git/commits/base2') return { tree: { sha: 'tree-base2' } };
-    if (route === 'GET /repos/o/r/git/commits/base1') return { tree: { sha: 'tree-base1' } };
+    const base = /^GET \/repos\/o\/r\/git\/commits\/(base\d)$/u.exec(route)?.[1];
+    if (base) return { tree: { sha: `tree-${base}` } };
     if (route === 'POST /repos/o/r/git/trees') return { sha: `tree-${calls.length}` };
     if (route === 'POST /repos/o/r/git/commits') {
       const sha = `commit-${state.commits.length + 1}`;
@@ -139,7 +139,7 @@ const plan = (version, consumed) => ({
   files: { 'package.json': `v${version}`, 'CHANGELOG.md': `## ${version}` },
 });
 
-test('dispatch opens one release PR from a signed-by-GitHub commit on main', async () => {
+test('dispatch opens one release PR from an API commit on main with no custom author or signature', async () => {
   const github = fakeGitHub();
   const number = await syncReleasePr({
     api: github.api, repo: 'o/r', baseSha: 'base1', plan: plan('0.1.0', []), mode: 'dispatch', log() {},

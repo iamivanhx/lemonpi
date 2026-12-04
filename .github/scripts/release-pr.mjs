@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { bumps, decisionPath, directory, parseDecision } from './changesets.mjs';
+import { bumpsByIncreasingSeverity, decisionPath, directory, parseDecision } from './changesets.mjs';
 
 export const releaseBranch = 'release/lemonpi';
 const baseBranch = 'main';
@@ -39,7 +39,7 @@ export function planRelease(dir) {
   const released = decisions.filter(({ bump }) => bump !== 'none');
   if (!baseline && released.length === 0) return null;
 
-  const largest = bumps.findLast((bump) => released.some((decision) => decision.bump === bump));
+  const largest = bumpsByIncreasingSeverity.findLast((bump) => released.some((decision) => decision.bump === bump));
   const version = baseline ? baselineVersion : bumpVersion(current, largest);
   const descriptions = [...new Set(released.map(({ description }) => description))].sort();
   const notes = [
@@ -112,17 +112,17 @@ export async function syncReleasePr({ api, repo, baseSha, plan, mode, log = cons
   });
 
   const ref = `heads/${releaseBranch}`;
-  if (pr) {
-    await api('PATCH', `/repos/${repo}/git/refs/${ref}`, { sha: commit.sha, force: true });
-    await api('PATCH', `/repos/${repo}/pulls/${pr.number}`, { title: plan.title, body: plan.body });
-    log(`Refreshed release PR #${pr.number} for v${plan.version} on ${baseSha}.`);
-    return pr.number;
-  }
-  const existing = await api('GET', `/repos/${repo}/git/matching-refs/${ref}`);
-  if (existing.some((entry) => entry.ref === `refs/${ref}`)) {
+  const branchExists = pr || (await api('GET', `/repos/${repo}/git/matching-refs/${ref}`))
+    .some((entry) => entry.ref === `refs/${ref}`);
+  if (branchExists) {
     await api('PATCH', `/repos/${repo}/git/refs/${ref}`, { sha: commit.sha, force: true });
   } else {
     await api('POST', `/repos/${repo}/git/refs`, { ref: `refs/${ref}`, sha: commit.sha });
+  }
+  if (pr) {
+    await api('PATCH', `/repos/${repo}/pulls/${pr.number}`, { title: plan.title, body: plan.body });
+    log(`Refreshed release PR #${pr.number} for v${plan.version} on ${baseSha}.`);
+    return pr.number;
   }
   const created = await api('POST', `/repos/${repo}/pulls`, {
     title: plan.title, body: plan.body, head: releaseBranch, base: baseBranch, maintainer_can_modify: false,
