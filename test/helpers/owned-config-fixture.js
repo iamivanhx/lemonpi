@@ -29,21 +29,32 @@ export const skillsAgentFiles = Object.freeze([
 
 export const defaultModelItem = 'default model (claude-code/claude-opus-5-5)';
 export const modelsConfigItem = 'OpenAI models (models.json)';
+export const compactionItem = 'OpenAI compaction reserves (settings.json)';
+export const shippedCompaction = {
+  modelOverrides: {
+    'openai/gpt-6.2-astra': { reserveTokens: 144384 },
+    'openai/gpt-6.2-sol': { reserveTokens: 144384 },
+    'openai/gpt-6.1-terra': { reserveTokens: 144384 },
+    'openai/gpt-6-luna': { reserveTokens: 144384 },
+  },
+};
 
 // Every owned item's display name, in manifest order.
 export const ownedItems = Object.freeze([
   defaultModelItem,
+  compactionItem,
   modelsConfigItem,
   ...shippedFiles,
 ]);
 
-export async function seedOwnedConfigFixture(fake, { defaultModel = true } = {}) {
-  if (defaultModel) {
+export async function seedOwnedConfigFixture(fake, { globalSettings = true } = {}) {
+  if (globalSettings) {
     const settings = await fake.readGlobalSettings();
     await fake.writeGlobalSettings({
       ...settings,
       defaultProvider: 'claude-code',
       defaultModel: 'claude-opus-5-5',
+      compaction: shippedCompaction,
     });
   }
   await writeFile(join(fake.piCodingAgentDir, 'models.json'), `${JSON.stringify(mergeModelsConfig({}), null, 2)}\n`);

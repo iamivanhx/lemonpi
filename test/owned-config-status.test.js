@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { frontMatterOf } from './helpers/agent-front-matter.js';
 import { createFakeHost } from './helpers/fake-host.js';
-import { ownedItems, shippedFiles, skillsAgentFiles } from './helpers/owned-config-fixture.js';
+import { ownedItems, shippedCompaction, shippedFiles, skillsAgentFiles } from './helpers/owned-config-fixture.js';
 import { run } from '../src/cli.js';
 import { mergeModelsConfig } from '../src/owned-config/models-config.js';
 
@@ -24,6 +24,7 @@ async function seedOwnedConfig(fake, settings = {}) {
     defaultProvider: 'claude-code',
     defaultModel: 'claude-opus-5-5',
     packages: managedPackages,
+    compaction: shippedCompaction,
     ...settings,
   });
   await writeFile(join(fake.piCodingAgentDir, 'models.json'), `${JSON.stringify(mergeModelsConfig({}), null, 2)}\n`);

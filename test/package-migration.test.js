@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createFakeHost } from './helpers/fake-host.js';
+import { shippedCompaction } from './helpers/owned-config-fixture.js';
 import { run } from '../src/cli.js';
 
 const managedSources = [
@@ -293,6 +294,7 @@ test('install --skip subagents leaves the replaced package alone', async (t) => 
     packages: configuredWithReplaced,
     defaultProvider: 'claude-code',
     defaultModel: 'claude-opus-5-5',
+    compaction: shippedCompaction,
   });
   const before = await fake.readGlobalSettings();
 

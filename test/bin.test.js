@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { catalog } from '../src/packages/catalog.js';
+import { shippedCompaction } from './helpers/owned-config-fixture.js';
 
 const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 const bin = fileURLToPath(new URL('../bin/lemonpi.js', import.meta.url));
@@ -94,6 +95,7 @@ for (const absoluteTarget of [false, true]) {
       defaultProvider: 'claude-code',
       defaultModel: 'claude-opus-5-5',
       packages: catalog.map(({ source }) => source),
+      compaction: shippedCompaction,
     }));
     const fakePi = join(directory, 'pi');
     await writeFile(fakePi, '#!/bin/sh\n[ "$1" = "--version" ] || exit 1\nprintf "Pi 1.6.0\\n"\n', { mode: 0o755 });
