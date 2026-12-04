@@ -264,6 +264,34 @@ test('parts receive parsed context and the injected agent directory', async (t) 
   ]);
 });
 
+for (const [label, value, expectedPath] of [
+  ['empty', '', (fake) => join(fake.home, '.pi', 'agent')],
+  ['tilde-prefixed', '~/probe-agent', (fake) => join(fake.home, 'probe-agent')],
+  ['bare tilde', '~', (fake) => fake.home],
+  ['relative', '../probe-agent', (fake) => join(fake.home, 'probe-agent')],
+]) {
+  test(`all commands use the expected agent directory (${label} override)`, async (t) => {
+    const fake = createFakeHost(t);
+    fake.host.env.PI_CODING_AGENT_DIR = value;
+    const commands = ['install', 'update', 'status', 'doctor', 'skills'];
+    const paths = [];
+    const part = {
+      name: 'agent directory probe',
+      commands,
+      async run(ctx) {
+        paths.push(ctx.agentDir);
+        return [];
+      },
+    };
+
+    for (const command of commands) {
+      assert.equal(await run([command], fake.host, { parts: [part] }), 0);
+    }
+
+    assert.deepEqual(paths, commands.map(() => expectedPath(fake)));
+  });
+}
+
 test('parts receive cwd, tmpdir, and readFile for project files', async (t) => {
   const fake = createFakeHost(t, { runnerResults: [passingPi] });
   let context;

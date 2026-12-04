@@ -71,6 +71,7 @@ export function runner(command, args = [], options = {}) {
     try {
       child = spawn(command, args, {
         cwd: options.cwd,
+        env: options.env,
         shell: false,
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,

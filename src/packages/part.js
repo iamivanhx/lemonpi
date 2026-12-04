@@ -58,6 +58,15 @@ function stopForUnreadableSettings(items, settings, notices, env) {
   return [...items, settingsFailureItem(settings, env), ...noticeItems(notices, env)];
 }
 
+function runPiPackageCommand(ctx, subcommand, source) {
+  return ctx.runner('pi', [subcommand, source, '--no-approve'], {
+    cwd: ctx.tmpdir,
+    // Pi runs outside the project, so a relative override would point elsewhere.
+    env: { ...ctx.env, PI_CODING_AGENT_DIR: ctx.agentDir },
+    signal: ctx.signal,
+  });
+}
+
 async function updatePackage(ctx, item, source) {
   if (ctx.command !== 'update') return { items: [item] };
   if (ctx.dryRun) {
@@ -71,10 +80,7 @@ async function updatePackage(ctx, item, source) {
   }
   if (ctx.signal.aborted) return { items: [item] };
 
-  const result = await ctx.runner('pi', ['update', source, '--no-approve'], {
-    cwd: ctx.tmpdir,
-    signal: ctx.signal,
-  });
+  const result = await runPiPackageCommand(ctx, 'update', source);
   const settings = await readSettings(ctx);
   const updatedItem = commandFailed(result)
     ? {
@@ -113,10 +119,7 @@ async function migrateReplaced(ctx, { id, source, required, replaces, declaratio
   let installResult;
   if (needsInstall) {
     if (ctx.signal.aborted) return { item: null };
-    installResult = await ctx.runner('pi', ['install', source, '--no-approve'], {
-      cwd: ctx.tmpdir,
-      signal: ctx.signal,
-    });
+    installResult = await runPiPackageCommand(ctx, 'install', source);
   }
 
   const afterInstall = await readSettings(ctx);
@@ -175,10 +178,7 @@ async function migrateReplaced(ctx, { id, source, required, replaces, declaratio
       };
     }
     const removeSource = declaration.source;
-    const result = await ctx.runner('pi', ['remove', removeSource, '--no-approve'], {
-      cwd: ctx.tmpdir,
-      signal: ctx.signal,
-    });
+    const result = await runPiPackageCommand(ctx, 'remove', removeSource);
     lastRemoval = { source: removeSource, result };
     afterRemove = await readSettings(ctx);
     if (!afterRemove.ok) {
@@ -344,10 +344,7 @@ async function installMissing(ctx) {
       continue;
     }
 
-    const result = await ctx.runner('pi', ['install', source, '--no-approve'], {
-      cwd: ctx.tmpdir,
-      signal: ctx.signal,
-    });
+    const result = await runPiPackageCommand(ctx, 'install', source);
     const afterInstall = await readSettings(ctx);
     if (!afterInstall.ok) {
       if (commandFailed(result)) {

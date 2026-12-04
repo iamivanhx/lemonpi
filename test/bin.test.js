@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { access, chmod, lstat, mkdir, mkdtemp, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -30,6 +30,57 @@ test('bin refuses Node 20.9.0 before loading unsupported CLI syntax', {
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /^Node 20\.9\.0 is not supported; lemonpi requires Node 22\.19\.0 or newer\n$/);
 });
+
+for (const [label, override, target] of [
+  ['empty', '', 'home/.pi/agent'],
+  ['tilde-prefixed', '~/custom', 'home/custom'],
+  ['relative', '../custom', 'custom'],
+]) {
+  test(`bin shares the agent directory with Pi (${label} override)`, async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'lemonpi-bin-agent-dir-'));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const home = join(directory, 'home');
+    const cwd = join(directory, 'project');
+    const childTmp = join(directory, 'child', 'tmp');
+    await mkdir(home);
+    await mkdir(cwd);
+    await mkdir(childTmp, { recursive: true });
+    await writeFile(join(directory, 'pi'), `#!/bin/sh
+case "$1" in
+  --version) printf 'Pi 1.6.0\\n'; exit 0 ;;
+  install) [ "$2" = 'npm:pi-footer' ] || exit 1 ;;
+  *) exit 1 ;;
+esac
+agent_dir="\${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
+case "$agent_dir" in
+  '~/'*) agent_dir="$HOME/\${agent_dir#??}" ;;
+esac
+mkdir -p "$agent_dir" || exit 1
+printf '%s\\n' '{"packages":["npm:pi-footer"]}' > "$agent_dir/settings.json"
+`, { mode: 0o755 });
+    const skip = catalog.filter(({ id }) => id !== 'footer').map(({ id }) => id).join(',');
+    const options = {
+      cwd,
+      env: {
+        ...process.env,
+        HOME: home,
+        PI_CODING_AGENT_DIR: override,
+        TMPDIR: childTmp,
+        PATH: `${directory}:${process.env.PATH ?? ''}`,
+      },
+      encoding: 'utf8',
+    };
+
+    const install = spawnSync(process.execPath, [bin, 'install', '--skip', skip], options);
+    assert.equal(install.status, 0, install.stdout + install.stderr);
+    const settings = JSON.parse(await readFile(join(directory, target, 'settings.json'), 'utf8'));
+    assert.deepEqual(settings.packages, ['npm:pi-footer']);
+    assert.equal(settings.defaultModel, 'claude-opus-5-5');
+    const status = spawnSync(process.execPath, [bin, 'status', '--skip', skip], options);
+    assert.equal(status.status, 0, status.stdout + status.stderr);
+    assert.deepEqual(await readdir(cwd), []);
+  });
+}
 
 for (const absoluteTarget of [false, true]) {
   test(`bin resolves a dangling ${absoluteTarget ? 'absolute' : 'relative'} symlink target through a symlink before ..`, async (t) => {

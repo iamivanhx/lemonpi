@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import packageJson from '../package.json' with { type: 'json' };
 import { checkPrerequisites } from './prerequisites.js';
@@ -90,6 +90,14 @@ function parseErrorMessage(error) {
   }
 }
 
+function resolveAgentDir({ cwd, env }) {
+  const { HOME: home, PI_CODING_AGENT_DIR: override } = env;
+  if (!override) return join(home, '.pi', 'agent');
+  if (override === '~') return home;
+  if (override.startsWith('~/')) return join(home, override.slice(2));
+  return resolve(cwd, override);
+}
+
 export async function run(argv, host, options = {}) {
   const parts = options.parts ?? BUILT_IN_PARTS;
 
@@ -147,7 +155,7 @@ export async function run(argv, host, options = {}) {
   }
   const dryRun = parsed.values['dry-run'] ?? false;
 
-  const agentDir = host.env.PI_CODING_AGENT_DIR ?? join(host.env.HOME, '.pi', 'agent');
+  const agentDir = resolveAgentDir(host);
   let settingsExistedAtCommandEntry = false;
   if ((command === 'install' || command === 'update') && !host.signal.aborted) {
     try {

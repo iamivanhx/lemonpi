@@ -93,6 +93,8 @@ lemonpi has no package-removal command. To remove a Managed package, run `pi rem
 
 ## Owned config
 
+lemonpi uses `$HOME/.pi/agent` when `PI_CODING_AGENT_DIR` is unset or empty. A value of `~` or `~/…` expands from `$HOME`; a relative path is resolved from the directory where you run lemonpi. Pi package commands use that same resolved directory.
+
 lemonpi owns these settings and files under your Pi agent directory:
 
 - The default model `claude-code/claude-opus-5-5`: only `defaultProvider` and `defaultModel` in `settings.json`.
