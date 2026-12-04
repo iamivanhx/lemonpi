@@ -150,9 +150,12 @@ test('update passes --skip and --skip-skills to the installed release setup', (t
   assert.equal(result.status, 0, `${result.stderr}\n${result.stdout}`);
   assert.equal(machine.freshShell('lemonpi --version').stdout, `${candidateVersion}\n`);
   assert.match(result.stdout, /Skipped:/);
-  const installs = machine.piCalls().filter((call) => call.startsWith('install '));
-  assert.ok(installs.length > 0);
-  assert.ok(!installs.some((call) => /pi-web-access|pi-footer/.test(call)), installs.join('\n'));
+  const { packages } = JSON.parse(read(join(machine.agentDir, 'settings.json')));
+  assert.ok(packages.includes('npm:@tintinweb/pi-subagents'), packages.join('\n'));
+  assert.ok(!packages.includes('npm:pi-web-access'), packages.join('\n'));
+  assert.ok(!packages.includes('npm:pi-footer'), packages.join('\n'));
+  // Private skills are not implemented yet, so --skip-skills can only be shown to reach setup intact.
+  assert.doesNotMatch(`${result.stdout}${result.stderr}`, /not valid for command|usage/i);
 });
 
 test('usage errors and local inspection commands never acquire a release', (t) => {
