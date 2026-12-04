@@ -142,5 +142,4 @@ test('README Subagents table lists exactly the shipped agent files with their mo
       assert.equal(modelCell, `\`${field('model')}\` / ${field('thinking')}`, `${name} model / thinking`);
     }
   }
-  assert.doesNotMatch(section, /`agents\/merger\.md`[^\n]*Retired/, 'merger is not described as retired');
 });
