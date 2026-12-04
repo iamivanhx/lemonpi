@@ -160,6 +160,9 @@ function bootstrap(tag) {
 }
 
 async function checkBundledFiles() {
+  // The CLI loads these lazily, so prove they load before a candidate replaces a working CLI.
+  await import('../src/cli.js');
+  await import('../src/release-update.js');
   const { ownedConfig } = await import('../src/owned-config/manifest.js');
   for (const descriptor of ownedConfig) {
     if (descriptor.kind !== 'shipped-file') continue;
@@ -168,7 +171,7 @@ async function checkBundledFiles() {
   }
 }
 
-if (process.argv[1] !== undefined && samePath(process.argv[1], import.meta.filename)) {
+async function main() {
   try {
     if (process.argv[2] === '--check-bundled-files') await checkBundledFiles();
     else process.exitCode = bootstrap(process.argv[2]);
@@ -177,3 +180,6 @@ if (process.argv[1] !== undefined && samePath(process.argv[1], import.meta.filen
     process.exitCode = 2;
   }
 }
+
+// No top-level await: the bundled-file check imports modules that import this one.
+if (process.argv[1] !== undefined && samePath(process.argv[1], import.meta.filename)) main();

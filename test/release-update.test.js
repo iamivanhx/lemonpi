@@ -222,3 +222,17 @@ test('an unusable temporary directory stops update with exit 2 before any change
   assert.equal(machine.freshShell('lemonpi --version').stdout, '0.1.0\n');
   assert.deepEqual(snapshot(machine.agentDir), before);
 });
+
+test('a candidate that cannot update itself is rejected before it replaces the CLI', (t) => {
+  const { machine, asset } = olderMachine(t, (source) => {
+    markCandidate(source);
+    rmSync(join(source, 'src/release-update.js'));
+  });
+  const before = snapshot(machine.agentDir);
+
+  const result = machine.freshShell('lemonpi update', { FAKE_ASSET: asset });
+  assert.equal(result.status, 2, `${result.stderr}\n${result.stdout}`);
+  assert.match(result.stderr, /validate package/);
+  assert.equal(machine.freshShell('lemonpi --version').stdout, '0.1.0\n');
+  assert.deepEqual(snapshot(machine.agentDir), before);
+});
