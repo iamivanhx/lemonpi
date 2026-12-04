@@ -1,12 +1,12 @@
 # Private cutover preflight
 
-**Decision (2026-12-04): NO-GO.** Keep `iamivanhx/lemonpi` public until the maintainer confirms GitHub Pro on the personal account that owns it. This preflight did not change visibility, billing, or repository rules. Advisory CI is not a substitute for enforced private branch rules.
+**Decision (2026-12-04): Preflight passed.** The personal owner has GitHub Pro and the scanned history contained no identified exposed credentials. Keep `iamivanhx/lemonpi` public until the remaining [cutover requirements](private-releases.md#repository-cutover-and-protection) are met. This preflight did not change visibility, billing, or repository rules. Advisory CI is not a substitute for enforced private branch rules.
 
 ## Owner entitlement
 
-GitHub's [ruleset availability](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) lists GitHub Pro as the plan for private repositories owned by personal accounts. GitHub reported the repository as `PUBLIC` and owned by `iamivanhx`. An authenticated `gh api user` call identified the caller as the same personal account (`type: User`), but returned no plan name. This neither confirms nor rules out Pro. Admin access and working rules on the public repository do not prove the private entitlement.
+GitHub reported the repository as `PUBLIC` and owned by the personal account `iamivanhx`. The authenticated user API returned no plan name, but the maintainer pointed out the **PRO** badge under Highlights, and the badge was independently confirmed on the [owner's public profile](https://github.com/iamivanhx) on 2026-12-04. GitHub [documents the badge as an indicator of GitHub Pro](https://docs.github.com/en/account-and-profile/reference/profile-reference#displaying-badges-on-your-profile) and [lists Pro as supporting branch rulesets on private repositories](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets).
 
-The maintainer should sign in as `iamivanhx`, open [personal billing settings](https://github.com/settings/billing), and look for **Current plan** under **Licensing** (or **Additional billing details**, depending on the billing view). Record only the plan and date here. If Pro cannot be confirmed, keep the cutover paused. Confirmation clears this gate only; it does not replace the remaining checks in the [private release spec](private-releases.md#repository-cutover-and-protection).
+This confirms the account can use private branch rulesets, not that rules are configured or enforced on private `main`. Recheck the plan before the switch; pause if Pro cannot be confirmed.
 
 ## History scan and disposition
 
