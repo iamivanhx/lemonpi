@@ -174,3 +174,14 @@ test('usage errors and local inspection commands never acquire a release', (t) =
   assert.deepEqual(machine.ghCalls(), []);
   assert.equal(machine.freshShell('lemonpi --version').stdout, '0.1.0\n');
 });
+
+for (const marker of ['', '9.9.9']) {
+  test(`an inherited handoff marker '${marker}' does not skip the upgrade`, (t) => {
+    const { machine, asset } = olderMachine(t);
+
+    const result = machine.freshShell('lemonpi update', { FAKE_ASSET: asset, LEMONPI_INSTALLED_RELEASE: marker });
+    assert.equal(result.status, 0, `${result.stderr}\n${result.stdout}`);
+    assert.equal(machine.freshShell('lemonpi --version').stdout, `${candidateVersion}\n`);
+    assert.equal(candidateTasks(machine).candidateMarker, candidateVersion);
+  });
+}

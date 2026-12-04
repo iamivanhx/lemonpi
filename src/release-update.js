@@ -33,7 +33,8 @@ function runInstalled(bin, argv, env) {
  * the installed release), or to the exit code of the run that took over.
  */
 export async function updateCli({ argv, version, env, tmpdir, stdout, stderr }) {
-  if (env[INSTALLED_RELEASE_ENV] !== undefined) return null;
+  // Only the exact version the parent installed is trusted to skip release selection.
+  if (env[INSTALLED_RELEASE_ENV] === version) return null;
 
   const refuse = (error) => {
     stderr.write(`lemonpi: ${error.message} The CLI and Pi setup were not changed.\n`);
