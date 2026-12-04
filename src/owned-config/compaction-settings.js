@@ -1,4 +1,10 @@
-import { openaiModelIds } from './openai-models.js';
+// Ownership is explicit: adding model metadata must not grant settings ownership.
+const managedModelKeys = [
+  'openai/gpt-6.2-astra',
+  'openai/gpt-6.2-sol',
+  'openai/gpt-6.1-terra',
+  'openai/gpt-6-luna',
+];
 
 // 16,384 tokens of headroom below the 922,000 API input cap in a 1,050,000 context.
 const reserveFloor = 144384;
@@ -19,8 +25,7 @@ export function planCompactionReserves(settings) {
   }
 
   const keysToRaise = [];
-  for (const id of openaiModelIds) {
-    const key = `openai/${id}`;
+  for (const key of managedModelKeys) {
     const entry = overrides?.[key];
     const path = `compaction.modelOverrides["${key}"]`;
     if (entry !== undefined && !isObject(entry)) {

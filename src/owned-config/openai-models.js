@@ -8,8 +8,6 @@ const specs = [
   ['gpt-6-luna', 'GPT-6 Luna', true, 0.1, 0.5, 0.01, 0.125],
 ];
 
-export const openaiModelIds = Object.freeze(specs.map(([id]) => id));
-
 function metadata([id, name, supportsNone, input, output, cacheRead, cacheWrite], contextWindow) {
   return {
     id,
