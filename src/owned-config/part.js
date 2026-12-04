@@ -317,11 +317,6 @@ async function modelsConfigItem(ctx, descriptor, backupStamp) {
   return differs(descriptor, ctx.env);
 }
 
-async function inspectOwnedItem(ctx, descriptor) {
-  if (descriptor.kind === 'models-config') return modelsConfigItem(ctx, descriptor);
-  return inspectShippedFile(ctx, descriptor);
-}
-
 function previewItem(descriptor, inspected, env) {
   if (inspected.outcome === 'ok') return action(descriptor, 'ok', undefined, env);
   if (inspected.outcome === 'failed') {
@@ -338,46 +333,36 @@ function previewItem(descriptor, inspected, env) {
   );
 }
 
-async function previewOwnedItem(ctx, descriptor) {
-  const inspected = await inspectOwnedItem(ctx, descriptor);
-  return previewItem(descriptor, inspected, ctx.env);
+async function ownedItemsFor(ctx, descriptor, backupStamp) {
+  if (descriptor.kind === 'settings-config') {
+    return backupStamp
+      ? installSettingsConfig(ctx, descriptor, backupStamp)
+      : inspectSettingsConfig(ctx, descriptor, ctx.dryRun);
+  }
+  let result;
+  if (descriptor.kind === 'models-config') result = await modelsConfigItem(ctx, descriptor, backupStamp);
+  else if (backupStamp) result = await installShippedFile(ctx, descriptor, backupStamp);
+  else result = await inspectShippedFile(ctx, descriptor);
+
+  if (result === null) return [];
+  return [ctx.dryRun ? previewItem(descriptor, result, ctx.env) : result];
 }
 
 export const ownedConfigPart = Object.freeze({
   name: 'Owned config',
   commands: Object.freeze(['install', 'update', 'status', 'doctor']),
   async run(ctx) {
+    const installing = ctx.command === 'install' || ctx.command === 'update';
+    let backupTimestamp;
+    const backupStamp = installing && !ctx.dryRun ? () => {
+      backupTimestamp ??= ctx.now().toISOString().replace(/:/g, '-');
+      return backupTimestamp;
+    } : undefined;
+
     const items = [];
-    if (ctx.command === 'install' || ctx.command === 'update') {
-      if (ctx.dryRun) {
-        for (const descriptor of ownedConfig) {
-          if (ctx.signal.aborted) break;
-          if (descriptor.kind === 'settings-config') items.push(...await inspectSettingsConfig(ctx, descriptor, true));
-          else items.push(await previewOwnedItem(ctx, descriptor));
-        }
-        return items;
-      }
-      let backupTimestamp;
-      const backupStamp = () => {
-        backupTimestamp ??= ctx.now().toISOString().replace(/:/g, '-');
-        return backupTimestamp;
-      };
-      for (const descriptor of ownedConfig) {
-        if (ctx.signal.aborted) break;
-        if (descriptor.kind === 'settings-config') {
-          items.push(...await installSettingsConfig(ctx, descriptor, backupStamp));
-          continue;
-        }
-        const result = descriptor.kind === 'models-config'
-          ? await modelsConfigItem(ctx, descriptor, backupStamp)
-          : await installShippedFile(ctx, descriptor, backupStamp);
-        if (result !== null) items.push(result);
-      }
-      return items;
-    }
     for (const descriptor of ownedConfig) {
-      if (descriptor.kind === 'settings-config') items.push(...await inspectSettingsConfig(ctx, descriptor, false));
-      else items.push(await inspectOwnedItem(ctx, descriptor));
+      if (installing && ctx.signal.aborted) break;
+      items.push(...await ownedItemsFor(ctx, descriptor, backupStamp));
     }
     return items;
   },
