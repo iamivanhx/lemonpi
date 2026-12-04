@@ -166,6 +166,13 @@ export async function run(argv, host, options = {}) {
 
   const agentDir = resolveAgentDir(host);
   if (agentDir === null) return usageError(host, 'PI_CODING_AGENT_DIR is an invalid file URL');
+
+  // Only a real update replaces the CLI; the hook is absent where acquisition must not happen.
+  const supportedPlatform = host.platform === 'darwin' || host.platform === 'linux';
+  if (command === 'update' && !dryRun && supportedPlatform && host.updateCli && !host.signal.aborted) {
+    const handedOff = await host.updateCli({ argv, version: packageJson.version });
+    if (handedOff !== null) return handedOff;
+  }
   let settingsExistedAtCommandEntry = false;
   if ((command === 'install' || command === 'update') && !host.signal.aborted) {
     try {

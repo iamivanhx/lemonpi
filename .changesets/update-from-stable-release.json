@@ -1,0 +1,4 @@
+{
+  "bump": "minor",
+  "description": "`lemonpi update` installs the latest stable lemonpi release first, then applies that release's Pi setup."
+}

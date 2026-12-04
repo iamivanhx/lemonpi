@@ -124,6 +124,10 @@ if (!runtime.ok) {
     rm: (path) => rmOnFs(path, { force: true }),
     chmod: (path, mode) => chmodOnFs(path, mode),
     now: () => new Date(),
+    updateCli: async (request) => {
+      const { updateCli } = await import('../src/release-update.js');
+      return updateCli({ ...request, env, tmpdir: tmpdir(), stdout: process.stdout, stderr: process.stderr });
+    },
   };
 
   process.exitCode = await run(process.argv.slice(2), host);

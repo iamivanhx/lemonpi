@@ -74,6 +74,16 @@ This installs the validated lemonpi package from the latest stable GitHub Releas
 
 `--help` or `-h` and `--version` are available with any command or without a command.
 
+### Updating lemonpi itself
+
+`lemonpi update` first brings the CLI to the latest stable lemonpi release, using your GitHub CLI login (`gh auth login` with read access to `iamivanhx/lemonpi`). Drafts, prereleases, bare tags, and `main` are never installed. A newer release is downloaded and validated before it replaces the CLI; the newly installed version then applies its own Pi setup, once, with the same flags. When the CLI is already current, nothing is downloaded and the setup update still runs.
+
+- If GitHub cannot be reached, no stable release exists, or the package asset is missing, fails to download, or fails validation, `update` names the failed step and exits 2 without changing the CLI or Pi setup.
+- If the new CLI is installed but its setup fails or is partial, the new CLI stays installed and the exit code follows the table below. Rerun `lemonpi update` to retry the setup; Pi changes already made are not rolled back.
+- `update --dry-run` does not contact GitHub, replace the CLI, or write Pi state; it previews the setup of the installed version. Usage errors, `install`, `status`, `doctor`, and `skills` never contact GitHub for a lemonpi release.
+
+A lemonpi release versions the CLI and its declared setup; Managed packages still follow their own latest releases.
+
 ## Exit codes
 
 | Code | Meaning |
