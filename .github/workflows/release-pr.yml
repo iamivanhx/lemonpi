@@ -10,8 +10,10 @@ on:
 permissions:
   contents: read
 
+# A pending run replaces an older pending run in its group, so a push must never cancel a dispatch.
+# Separate groups are safe: each run stops if main has moved past the commit it read.
 concurrency:
-  group: release-pr
+  group: release-pr-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
