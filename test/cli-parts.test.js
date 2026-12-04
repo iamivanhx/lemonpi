@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { access, realpath as realpathFromFs, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { createFakeHost } from './helpers/fake-host.js';
 import { run } from '../src/cli.js';
 
@@ -264,15 +265,18 @@ test('parts receive parsed context and the injected agent directory', async (t) 
   ]);
 });
 
-for (const [label, value, expectedPath] of [
+for (const [label, value, expectedPath, home] of [
   ['empty', '', (fake) => join(fake.home, '.pi', 'agent')],
   ['tilde-prefixed', '~/probe-agent', (fake) => join(fake.home, 'probe-agent')],
   ['bare tilde', '~', (fake) => fake.home],
   ['relative', '../probe-agent', (fake) => join(fake.home, 'probe-agent')],
+  ['relative HOME', '~/probe-agent', (fake) => join(fake.cwd, 'relative-home', 'probe-agent'), 'relative-home'],
+  ['file URL', (fake) => pathToFileURL(join(fake.home, 'custom agent')).href, (fake) => join(fake.home, 'custom agent')],
 ]) {
   test(`all commands use the expected agent directory (${label} override)`, async (t) => {
     const fake = createFakeHost(t);
-    fake.host.env.PI_CODING_AGENT_DIR = value;
+    fake.host.env.PI_CODING_AGENT_DIR = typeof value === 'function' ? value(fake) : value;
+    if (home) fake.host.env.HOME = home;
     const commands = ['install', 'update', 'status', 'doctor', 'skills'];
     const paths = [];
     const part = {
@@ -291,6 +295,16 @@ for (const [label, value, expectedPath] of [
     assert.deepEqual(paths, commands.map(() => expectedPath(fake)));
   });
 }
+
+test('an invalid agent directory file URL fails without exposing its value', async (t) => {
+  const fake = createFakeHost(t);
+  fake.host.env.PI_CODING_AGENT_DIR = 'file://local-user:private-value@localhost/pi-agent';
+
+  assert.equal(await run(['install'], fake.host), 2);
+  assert.match(fake.stderr.text, /PI_CODING_AGENT_DIR.*invalid file URL/);
+  assert.doesNotMatch(fake.stderr.text + fake.stdout.text, /private-value/);
+  assert.deepEqual(fake.runnerCalls, []);
+});
 
 test('parts receive cwd, tmpdir, and readFile for project files', async (t) => {
   const fake = createFakeHost(t, { runnerResults: [passingPi] });

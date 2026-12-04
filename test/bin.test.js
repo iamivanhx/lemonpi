@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { access, chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -37,7 +37,7 @@ for (const [label, override, target] of [
   ['relative', '../custom', 'custom'],
 ]) {
   test(`bin shares the agent directory with Pi (${label} override)`, async (t) => {
-    const directory = await mkdtemp(join(tmpdir(), 'lemonpi-bin-agent-dir-'));
+    const directory = await mkdtemp(join(await realpath(tmpdir()), 'lemonpi-bin-agent-dir-'));
     t.after(() => rm(directory, { recursive: true, force: true }));
     const home = join(directory, 'home');
     const cwd = join(directory, 'project');
@@ -51,10 +51,8 @@ case "$1" in
   install) [ "$2" = 'npm:pi-footer' ] || exit 1 ;;
   *) exit 1 ;;
 esac
-agent_dir="\${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
-case "$agent_dir" in
-  '~/'*) agent_dir="$HOME/\${agent_dir#??}" ;;
-esac
+agent_dir="$PI_CODING_AGENT_DIR"
+[ "$agent_dir" = "$LEMONPI_TEST_AGENT_DIR" ] || exit 1
 mkdir -p "$agent_dir" || exit 1
 printf '%s\\n' '{"packages":["npm:pi-footer"]}' > "$agent_dir/settings.json"
 `, { mode: 0o755 });
@@ -65,6 +63,7 @@ printf '%s\\n' '{"packages":["npm:pi-footer"]}' > "$agent_dir/settings.json"
         ...process.env,
         HOME: home,
         PI_CODING_AGENT_DIR: override,
+        LEMONPI_TEST_AGENT_DIR: join(directory, target),
         TMPDIR: childTmp,
         PATH: `${directory}:${process.env.PATH ?? ''}`,
       },

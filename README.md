@@ -93,7 +93,7 @@ lemonpi has no package-removal command. To remove a Managed package, run `pi rem
 
 ## Owned config
 
-lemonpi uses `$HOME/.pi/agent` when `PI_CODING_AGENT_DIR` is unset or empty. A value of `~` or `~/…` expands from `$HOME`; a relative path is resolved from the directory where you run lemonpi. Pi package commands use that same resolved directory.
+lemonpi uses `$HOME/.pi/agent` when `PI_CODING_AGENT_DIR` is unset or empty. A value of `~` or `~/…` expands from `$HOME`; a relative path is resolved from the directory where you run lemonpi. Local `file://` URLs work too. Pi package commands use that same resolved directory.
 
 lemonpi owns these settings and files under your Pi agent directory:
 

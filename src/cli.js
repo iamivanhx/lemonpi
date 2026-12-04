@@ -1,4 +1,5 @@
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import packageJson from '../package.json' with { type: 'json' };
 import { checkPrerequisites } from './prerequisites.js';
@@ -92,10 +93,18 @@ function parseErrorMessage(error) {
 
 function resolveAgentDir({ cwd, env }) {
   const { HOME: home, PI_CODING_AGENT_DIR: override } = env;
-  if (!override) return join(home, '.pi', 'agent');
-  if (override === '~') return home;
-  if (override.startsWith('~/')) return join(home, override.slice(2));
-  return resolve(cwd, override);
+  let directory = override || join(home, '.pi', 'agent');
+  if (override === '~') directory = home;
+  else if (override?.startsWith('~/')) directory = join(home, override.slice(2));
+  else if (override?.startsWith('file://')) {
+    try {
+      directory = fileURLToPath(override);
+    } catch (error) {
+      if (!(error instanceof TypeError || error instanceof URIError)) throw error;
+      return null;
+    }
+  }
+  return resolve(cwd, directory);
 }
 
 export async function run(argv, host, options = {}) {
@@ -156,6 +165,7 @@ export async function run(argv, host, options = {}) {
   const dryRun = parsed.values['dry-run'] ?? false;
 
   const agentDir = resolveAgentDir(host);
+  if (agentDir === null) return usageError(host, 'PI_CODING_AGENT_DIR is an invalid file URL');
   let settingsExistedAtCommandEntry = false;
   if ((command === 'install' || command === 'update') && !host.signal.aborted) {
     try {
