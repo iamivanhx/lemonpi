@@ -72,6 +72,13 @@ export function planRelease(dir) {
 // `api(method, path, body)` calls the GitHub REST API as the release app.
 // mode 'dispatch' opens or refreshes the PR; mode 'refresh' only refreshes an open one.
 export async function syncReleasePr({ api, repo, baseSha, plan, mode, log = console.log }) {
+  // A rerun of an older run must not move the release PR back onto a stale main.
+  const main = await api('GET', `/repos/${repo}/git/ref/heads/${baseBranch}`);
+  if (main.object.sha !== baseSha) {
+    if (mode === 'dispatch') throw new Error(`${baseBranch} moved past ${baseSha}; start the workflow again.`);
+    log(`Skipped: ${baseBranch} has moved past ${baseSha}; its own run refreshes the release PR.`);
+    return null;
+  }
   const [owner] = repo.split('/');
   const open = await api('GET',
     `/repos/${repo}/pulls?state=open&base=${baseBranch}&head=${encodeURIComponent(`${owner}:${releaseBranch}`)}`);

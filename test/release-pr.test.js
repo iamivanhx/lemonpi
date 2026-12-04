@@ -96,13 +96,14 @@ test('an invalid pending decision stops preparation', (t) => {
 });
 
 // A fake of the REST endpoints the release app may call. Anything else fails the test.
-function fakeGitHub({ openPr = null, branchExists = Boolean(openPr) } = {}) {
+function fakeGitHub({ openPr = null, branchExists = Boolean(openPr), mainSha = 'base1' } = {}) {
   const calls = [];
   const state = { openPr, branchExists, commits: [], ref: null };
   const api = async (method, path, body) => {
     calls.push({ method, path, body });
     const route = `${method} ${path.replace(/\?.*$/u, '')}`;
     if (route === 'GET /repos/o/r/pulls') return state.openPr ? [state.openPr] : [];
+    if (route === 'GET /repos/o/r/git/ref/heads/main') return { object: { sha: mainSha } };
     if (route === 'GET /repos/o/r/git/commits/base2') return { tree: { sha: 'tree-base2' } };
     if (route === 'GET /repos/o/r/git/commits/base1') return { tree: { sha: 'tree-base1' } };
     if (route === 'POST /repos/o/r/git/trees') return { sha: `tree-${calls.length}` };
@@ -152,7 +153,7 @@ test('dispatch opens one release PR from a signed-by-GitHub commit on main', asy
 });
 
 test('base advance refreshes the same PR on the new base with the newly included work', async () => {
-  const github = fakeGitHub({ openPr: { number: 7, title: 'Release v0.1.0' } });
+  const github = fakeGitHub({ openPr: { number: 7, title: 'Release v0.1.0' }, mainSha: 'base2' });
   const number = await syncReleasePr({
     api: github.api, repo: 'o/r', baseSha: 'base2', plan: plan('0.2.0', ['.changesets/new.json']), mode: 'refresh', log() {},
   });
@@ -170,7 +171,7 @@ test('base advance refreshes the same PR on the new base with the newly included
 });
 
 test('base advance without an open release PR opens none', async () => {
-  const github = fakeGitHub();
+  const github = fakeGitHub({ mainSha: 'base2' });
   const number = await syncReleasePr({
     api: github.api, repo: 'o/r', baseSha: 'base2', plan: plan('0.2.0', []), mode: 'refresh', log() {},
   });
@@ -194,4 +195,23 @@ test('dispatch with nothing to release opens no PR', async () => {
     api: github.api, repo: 'o/r', baseSha: 'base1', plan: null, mode: 'dispatch', log() {},
   }), null);
   assert.ok(github.calls.every(({ method }) => method === 'GET'));
+});
+
+test('a refresh for an older main leaves the refreshed release PR alone', async () => {
+  const github = fakeGitHub({ openPr: { number: 7, title: 'Release v0.2.0' }, mainSha: 'base2' });
+  const number = await syncReleasePr({
+    api: github.api, repo: 'o/r', baseSha: 'base1', plan: plan('0.1.0', []), mode: 'refresh', log() {},
+  });
+  assert.equal(number, null);
+  assert.equal(github.state.ref, null);
+  assert.equal(github.state.openPr.title, 'Release v0.2.0');
+});
+
+test('a dispatch for an older main fails instead of silently opening nothing', async () => {
+  const github = fakeGitHub({ mainSha: 'base2' });
+  await assert.rejects(syncReleasePr({
+    api: github.api, repo: 'o/r', baseSha: 'base1', plan: plan('0.1.0', []), mode: 'dispatch', log() {},
+  }), /main moved/);
+  assert.equal(github.state.ref, null);
+  assert.equal(github.state.openPr, null);
 });
