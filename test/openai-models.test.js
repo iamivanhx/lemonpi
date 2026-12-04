@@ -216,6 +216,24 @@ test('user-extended retired overrides are not drift and survive a models.json re
   assert.equal(await run(['status'], fake.host), 0);
 });
 
+test('malformed retired overrides fail without rewriting models.json', async (t) => {
+  const fake = createFakeHost(t);
+  const target = join(fake.piCodingAgentDir, 'models.json');
+  assert.equal(await run(['install'], fake.host), 0, fake.stdout.text);
+  const config = JSON.parse(await readFile(target));
+  for (const invalid of [null, [], { cost: 5 }, { cost: { tiers: 5 } }]) {
+    config.providers.openai.modelOverrides['gpt-6-astra'] = invalid;
+    const before = JSON.stringify(config);
+    await writeFile(target, before);
+    for (const command of ['status', 'install']) {
+      const outputOffset = fake.stdout.text.length;
+      assert.equal(await run([command], fake.host), 2, fake.stdout.text.slice(outputOffset));
+      assert.ok(fake.stdout.text.slice(outputOffset).includes('models.json unreadable or invalid; not changed'));
+      assert.equal(await readFile(target, 'utf8'), before);
+    }
+  }
+});
+
 test('status detects metadata drift, ignores formatting and extra fields, and never writes models.json', async (t) => {
   const fake = createFakeHost(t);
   await seedOwnedConfigFixture(fake);

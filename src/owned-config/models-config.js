@@ -34,15 +34,22 @@ const RETIRED_OVERRIDE_FIELDS = {
   },
 };
 
-function onlyWrittenFields(value, fields) {
+function retiredFieldState(value, fields) {
+  let children;
   if (Array.isArray(value)) {
-    return Array.isArray(fields) && value.every((entry) => onlyWrittenFields(entry, fields[0]));
+    if (!Array.isArray(fields)) return 'extended';
+    children = value.map((entry) => retiredFieldState(entry, fields[0]));
+  } else if (object(value)) {
+    if (!object(fields)) return 'extended';
+    children = Object.entries(value).map(([key, entry]) => Object.hasOwn(fields, key)
+      ? retiredFieldState(entry, fields[key]) : 'extended');
+  } else {
+    return fields === null ? 'written' : 'invalid';
   }
-  if (object(value)) {
-    return object(fields) && Object.entries(value).every(([key, entry]) => Object.hasOwn(fields, key)
-      && onlyWrittenFields(entry, fields[key]));
-  }
-  return true;
+  // An extension makes the entire override user-owned, even if another field
+  // no longer has the structure that lemonpi wrote.
+  if (children.includes('extended')) return 'extended';
+  return children.includes('invalid') ? 'invalid' : 'written';
 }
 
 function validModels(models) {
@@ -83,8 +90,14 @@ function retireOverrides(existing) {
     const provider = providers[providerId];
     const overrides = provider?.modelOverrides;
     if (!object(overrides)) continue;
-    const removed = ids.filter((id) => object(overrides[id])
-      && onlyWrittenFields(overrides[id], RETIRED_OVERRIDE_FIELDS));
+    const removed = ids.filter((id) => {
+      if (!Object.hasOwn(overrides, id)) return false;
+      const override = overrides[id];
+      if (!object(override)) throw new TypeError('Expected model override object');
+      const state = retiredFieldState(override, RETIRED_OVERRIDE_FIELDS);
+      if (state === 'invalid') throw new TypeError('Invalid retired model override');
+      return state === 'written';
+    });
     if (removed.length === 0) continue;
     const kept = { ...overrides };
     for (const id of removed) {
