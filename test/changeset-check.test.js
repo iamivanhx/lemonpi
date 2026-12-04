@@ -12,7 +12,7 @@ const note = '{"bump":"patch","description":"Keep local extensions enabled durin
 
 function pr(t, change, {
   author = { id: 17, type: 'User' }, branch = 'topic', headRepo = 11,
-  botId = '42', base = 'main', hasPending = true, baseAdvances = false,
+  botId = '42', base = 'main', hasPending = true, baseAdvances = false, eventMatchesMerge = true,
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'lemonpi-changeset-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -36,25 +36,34 @@ function pr(t, change, {
   write('CHANGELOG.md', 'New changelog');
   change({ write, git, dir });
   commit('Proposed change');
+  const headSha = git('rev-parse', 'HEAD');
   git('switch', '-q', base);
   if (baseAdvances) {
     write('.changesets/base-advanced.json', note);
     commit('Another PR merged while the topic was open');
   }
+  const baseSha = git('rev-parse', 'HEAD');
   git('merge', '-q', '--no-ff', '--no-edit', branch);
+  const mergeSha = git('rev-parse', 'HEAD');
 
   const event = join(dir, 'event.json');
   writeFileSync(event, JSON.stringify({
     pull_request: {
       title: 'Release v0.1.0',
       user: author,
-      base: { ref: base, repo: { id: 11 } },
-      head: { ref: branch, repo: { id: headRepo } },
+      base: { ref: base, repo: { id: 11 }, sha: baseSha },
+      head: { ref: branch, repo: { id: headRepo }, sha: eventMatchesMerge ? headSha : baseSha },
     },
   }));
   const result = spawnSync(process.execPath, [check], {
     cwd: dir,
-    env: { ...process.env, GITHUB_SHA: git('rev-parse', 'HEAD'), GITHUB_EVENT_PATH: event, LEMONPI_RELEASE_BOT_ID: botId },
+    env: {
+      ...process.env,
+      GITHUB_SHA: baseSha,
+      GITHUB_EVENT_PATH: event,
+      LEMONPI_PR_MERGE_SHA: mergeSha,
+      LEMONPI_RELEASE_BOT_ID: botId,
+    },
     encoding: 'utf8',
   });
   assert.ifError(result.error);
@@ -74,6 +83,12 @@ for (const bump of ['minor', 'major', 'none']) {
     assert.equal(result.status, 0, result.output);
   });
 }
+
+test('PR check rejects a fetched merge that is not for the event revision', (t) => {
+  const result = pr(t, ({ write }) => write('.changesets/new-decision.json', note), { eventMatchesMerge: false });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /does not match the pull request event/);
+});
 
 test('PR check fails when all changesets came from the base, even after it advances', (t) => {
   const result = pr(t, () => {}, { baseAdvances: true });

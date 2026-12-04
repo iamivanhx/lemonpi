@@ -10,8 +10,8 @@ function git(...args) {
 }
 
 function changedPaths(base, merge) {
-  const fields = git('diff', '--name-status', '-z', '--no-renames', base, merge, '--')
-    .toString('utf8').split('\0');
+  const fields = git('diff', '--name-status', '-z', '--no-renames', '--no-ext-diff',
+    '--ignore-submodules=none', base, merge, '--').toString('utf8').split('\0');
   fields.pop();
   const changes = [];
   for (let i = 0; i < fields.length; i += 2) changes.push([fields[i], fields[i + 1]]);
@@ -42,12 +42,11 @@ function validateDecision(merge, path) {
   throw new Error(`Invalid changeset ${label}; use {"bump":"none"} or patch, minor, or major with a nonblank description.`);
 }
 
-function isReleasePr() {
+function isReleasePr(pr) {
   const botId = process.env.LEMONPI_RELEASE_BOT_ID ?? '';
   if (!/^[1-9][0-9]*$/u.test(botId)) return false;
 
-  const pr = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request;
-  return pr?.user?.type === 'Bot'
+  return pr.user?.type === 'Bot'
     && String(pr.user.id) === botId
     && pr.base?.ref === 'main'
     && pr.head?.ref === 'release/lemonpi'
@@ -56,14 +55,18 @@ function isReleasePr() {
 }
 
 function check() {
-  const merge = process.env.GITHUB_SHA ?? '';
-  if (!/^[a-f0-9]{40}$/u.test(merge)) throw new Error('Expected the pull request merge commit in GITHUB_SHA.');
+  const merge = process.env.LEMONPI_PR_MERGE_SHA ?? '';
+  if (!/^[a-f0-9]{40}$/u.test(merge)) throw new Error('Expected the fetched pull request merge commit.');
   const base = git('rev-parse', '--verify', `${merge}^1`).toString('utf8').trim();
-  git('rev-parse', '--verify', `${merge}^2`);
+  const head = git('rev-parse', '--verify', `${merge}^2`).toString('utf8').trim();
+  const pr = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request;
+  if (pr?.base?.sha !== base || pr.head?.sha !== head) {
+    throw new Error('Fetched merge does not match the pull request event; rerun against the current PR revision.');
+  }
   const changes = changedPaths(base, merge);
 
   const decisions = changes.filter(([, path]) => path === '.changesets' || path.startsWith(directory));
-  if (isReleasePr()) {
+  if (isReleasePr(pr)) {
     if (!changes.some(([status, path]) => (status === 'A' || status === 'M') && path === 'CHANGELOG.md')) {
       throw new Error('The generated release PR must update CHANGELOG.md.');
     }
