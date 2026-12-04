@@ -127,7 +127,15 @@ async function checkBundledFiles() {
   }
 }
 
-if (import.meta.main) {
+function invokedDirectly() {
+  try {
+    return process.argv[1] !== undefined && realpathSync(process.argv[1]) === import.meta.filename;
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) {
   try {
     if (process.argv[2] === '--check-bundled-files') await checkBundledFiles();
     else process.exitCode = bootstrap(process.argv[2]);
