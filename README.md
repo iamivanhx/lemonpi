@@ -30,17 +30,21 @@ set -eu
 export GH_HOST=github.com GH_PROMPT_DISABLED=1
 repo=github.com/iamivanhx/lemonpi
 fail() { printf 'lemonpi: %s\n' "$1" >&2; exit 2; }
-release=$(gh api repos/iamivanhx/lemonpi/releases/latest --jq '
-  select(.draft == false and .prerelease == false and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$")))
-  | [.tag_name, ([.assets[] | select(.name == "lemonpi-bootstrap.mjs" and .state == "uploaded")][0].digest // "missing")]
-  | join(" ")') ||
+work=$(mktemp -d "${TMPDIR:-/tmp}/lemonpi-bootstrap.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+gh api repos/iamivanhx/lemonpi/releases/latest > "$work/release.json" ||
   fail 'Could not select a stable release. Check GitHub access and that a stable release exists.'
+release=$(node --input-type=commonjs -e '
+  const r = JSON.parse(require("node:fs").readFileSync(process.argv[1]));
+  if (r?.draft === false && r.prerelease === false && /^v\d+\.\d+\.\d+$/.test(r.tag_name)) {
+    const helper = r.assets?.find(a => a.name === "lemonpi-bootstrap.mjs" && a.state === "uploaded");
+    console.log(r.tag_name + " " + (helper?.digest ?? "missing"));
+  }
+' "$work/release.json") || fail 'Could not read stable release metadata.'
 [ -n "$release" ] || fail 'No stable release found.'
 tag=${release%% *}
 digest=${release#* }
 [ "$digest" != missing ] || fail 'Missing bootstrap asset or its GitHub digest.'
-work=$(mktemp -d "${TMPDIR:-/tmp}/lemonpi-bootstrap.XXXXXX")
-trap 'rm -rf "$work"' EXIT
 helper="$work/lemonpi-bootstrap.mjs"
 gh release download "$tag" --repo "$repo" --pattern lemonpi-bootstrap.mjs --output "$helper" ||
   fail 'Could not download the bootstrap asset from the selected release.'

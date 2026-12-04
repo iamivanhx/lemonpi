@@ -59,13 +59,12 @@ const release = JSON.parse(readFileSync(env.FAKE_RELEASE));
 if (args[0] === 'api' && args[1] === 'repos/iamivanhx/lemonpi/releases/latest') {
   if (env.FAKE_ACCESS_ERROR) stop('HTTP 403');
   if (env.FAKE_BARE_TAG || env.FAKE_NO_STABLE) stop('release not found (HTTP 404)');
-  if (args.includes('--jq')) {
-    if (!release.draft && !release.prerelease && /^v\d+\.\d+\.\d+$/.test(release.tag_name)) {
-      const digest = env.FAKE_BOOTSTRAP_ASSET_ABSENT ? 'missing' : 'sha256:' + createHash('sha256')
-        .update(env.FAKE_BAD_BOOTSTRAP ? 'bad helper' : readFileSync(env.FAKE_BOOTSTRAP)).digest('hex');
-      console.log(release.tag_name + ' ' + digest);
-    }
-  } else console.log(JSON.stringify(release));
+  if (!env.FAKE_BOOTSTRAP_ASSET_ABSENT) {
+    const digest = 'sha256:' + createHash('sha256')
+      .update(env.FAKE_BAD_BOOTSTRAP ? 'bad helper' : readFileSync(env.FAKE_BOOTSTRAP)).digest('hex');
+    release.assets.push({ name: 'lemonpi-bootstrap.mjs', state: 'uploaded', digest });
+  }
+  console.log(JSON.stringify(release));
 } else if (args[0] === 'api' && args[1] === 'repos/iamivanhx/lemonpi/releases/tags/' + release.tag_name) {
   console.log(JSON.stringify(release));
 } else if (args[0] === 'release' && args[1] === 'download' && args[2] === release.tag_name) {
