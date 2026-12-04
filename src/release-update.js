@@ -20,11 +20,18 @@ function exitCodeOf(code, signal) {
   return signal === 'SIGINT' ? 130 : signal === 'SIGTERM' ? 143 : 2;
 }
 
-function runInstalled(bin, argv, env) {
+function runInstalled(bin, argv, env, signal) {
   return new Promise((resolve) => {
     const child = spawn(bin, argv, { stdio: 'inherit', env });
-    child.once('error', () => resolve(null));
-    child.once('close', (code, signal) => resolve(exitCodeOf(code, signal)));
+    // The installed CLI owns setup now; pass an interruption on so it stops and reports it.
+    const forward = () => child.kill(signal.reason === 'SIGINT' ? 'SIGINT' : 'SIGTERM');
+    signal.addEventListener('abort', forward, { once: true });
+    const settle = (code) => {
+      signal.removeEventListener('abort', forward);
+      resolve(code);
+    };
+    child.once('error', () => settle(null));
+    child.once('close', (code, exitSignal) => settle(exitCodeOf(code, exitSignal)));
   });
 }
 
@@ -32,7 +39,7 @@ function runInstalled(bin, argv, env) {
  * Resolves to null when this process should apply setup itself (already current, or it is
  * the installed release), or to the exit code of the run that took over.
  */
-export async function updateCli({ argv, version, env, tmpdir, stdout, stderr }) {
+export async function updateCli({ argv, version, env, tmpdir, stdout, stderr, signal }) {
   // Only the exact version the parent installed is trusted to skip release selection.
   if (env[INSTALLED_RELEASE_ENV] === version) return null;
 
@@ -62,7 +69,7 @@ export async function updateCli({ argv, version, env, tmpdir, stdout, stderr }) 
       return refuse(error);
     }
     stdout.write(`lemonpi updated ${version} → ${release.version}; applying its setup.\n`);
-    const code = await runInstalled(bin, argv, { ...env, [INSTALLED_RELEASE_ENV]: release.version });
+    const code = await runInstalled(bin, argv, { ...env, [INSTALLED_RELEASE_ENV]: release.version }, signal);
     if (code === null) {
       stderr.write(`lemonpi: Installed lemonpi ${release.version}, but could not start its setup. `
         + 'Rerun `lemonpi update` to apply it.\n');

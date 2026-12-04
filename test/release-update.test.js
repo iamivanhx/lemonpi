@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   assetName, candidateVersion, cleanMachine, installOlder, packCandidate, publishCandidate, read,
 } from './helpers/release-machine.js';
@@ -185,3 +187,24 @@ for (const marker of ['', '9.9.9']) {
     assert.equal(candidateTasks(machine).candidateMarker, candidateVersion);
   });
 }
+
+test('SIGTERM during the installed release setup stops it and exits 143', async (t) => {
+  const { machine, asset } = olderMachine(t);
+  const hang = join(machine.root, 'pi-hang.pid');
+  const options = machine.shellOptions({ FAKE_ASSET: asset, FAKE_PI_HANG: hang });
+  const parent = spawn(join(machine.prefix, 'bin', 'lemonpi'), ['update'], { ...options, stdio: 'ignore' });
+  const exited = new Promise((resolve) => parent.once('exit', (code, signal) => resolve({ code, signal })));
+  t.after(() => parent.kill('SIGKILL'));
+
+  const deadline = Date.now() + 20_000;
+  while (!existsSync(hang)) {
+    assert.ok(Date.now() < deadline, 'setup never reached Pi');
+    await sleep(50);
+  }
+  const piPid = Number(read(hang));
+  parent.kill('SIGTERM');
+
+  assert.deepEqual(await exited, { code: 143, signal: null });
+  await sleep(1_000);
+  assert.throws(() => process.kill(piPid, 0), { code: 'ESRCH' }, 'setup kept running after SIGTERM');
+});

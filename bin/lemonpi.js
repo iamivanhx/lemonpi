@@ -126,7 +126,9 @@ if (!runtime.ok) {
     now: () => new Date(),
     updateCli: async (request) => {
       const { updateCli } = await import('../src/release-update.js');
-      return updateCli({ ...request, env, tmpdir: tmpdir(), stdout: process.stdout, stderr: process.stderr });
+      return updateCli({
+        ...request, env, tmpdir: tmpdir(), stdout: process.stdout, stderr: process.stderr, signal: abortController.signal,
+      });
     },
   };
 

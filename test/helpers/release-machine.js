@@ -91,6 +91,11 @@ if (args[0] !== 'install' || args.length !== 3 || args[2] !== '--no-approve') {
   stop('unexpected pi operation: ' + args.join(' '));
 }
 if (args[1] === env.FAKE_PI_FAILURE) stop('simulated Pi package failure');
+if (env.FAKE_PI_HANG) {
+  writeFileSync(env.FAKE_PI_HANG, String(process.pid));
+  setTimeout(() => {}, 15_000);
+  return;
+}
 const dir = join(env.HOME, '.pi', 'agent');
 const settingsPath = join(dir, 'settings.json');
 mkdirSync(dir, { recursive: true });
@@ -100,6 +105,7 @@ catch (error) { if (error.code !== 'ENOENT') throw error; }
 settings.packages.push(args[1]);
 writeFileSync(settingsPath, JSON.stringify(settings));
 `);
+  const shellOptions = (extraEnv) => ({ cwd, env: { ...env, ...extraEnv } });
   const freshShell = (command, extraEnv) => run('/bin/sh', ['-c', command], { cwd, env: { ...env, ...extraEnv } });
   const log = (name) => (existsSync(env[name]) ? read(env[name]).split('\n').filter(Boolean) : []);
   const clearLogs = () => {
@@ -107,7 +113,7 @@ writeFileSync(settingsPath, JSON.stringify(settings));
     rmSync(env.FAKE_PI_LOG, { force: true });
   };
   return {
-    root, agentDir, prefix, release, freshShell, clearLogs,
+    root, agentDir, prefix, release, freshShell, clearLogs, shellOptions,
     ghCalls: () => log('FAKE_GH_LOG'),
     piCalls: () => log('FAKE_PI_LOG'),
     bootstrap: (extraEnv) => freshShell(quickStart, extraEnv),
