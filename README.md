@@ -22,15 +22,43 @@ lemonpi configures an existing Pi with Ivan's packages, settings, subagent defin
 
 ## Quick start
 
-```sh
-npx github:iamivanhx/lemonpi
-```
+**Not available yet.** Wait for the first verified stable release before running this command. Without a stable release, it exits without installing anything; it never falls back to `main`.
 
-npm 12 blocks Git dependencies by default. To allow this GitHub install for this invocation only, run:
+Use Node with npm and a **user-writable global prefix** whose `bin` directory is on `PATH` in new shells (for example, a per-user Node version manager). Run `gh auth login` with a current GitHub CLI and an account with read access to `iamivanhx/lemonpi`. Then copy and run this one command in a POSIX-compatible shell:
 
 ```sh
-npx --allow-git=root github:iamivanhx/lemonpi
+sh <<'LEMONPI_BOOTSTRAP'
+set -eu
+export GH_HOST=github.com GH_PROMPT_DISABLED=1
+repo=github.com/iamivanhx/lemonpi
+fail() { printf 'lemonpi: %s\n' "$1" >&2; exit 2; }
+work=$(mktemp -d "${TMPDIR:-/tmp}/lemonpi-bootstrap.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+gh api repos/iamivanhx/lemonpi/releases/latest > "$work/release.json" ||
+  fail 'Could not select a stable release. Check GitHub access and that a stable release exists.'
+release=$(node --input-type=commonjs -e '
+  const r = JSON.parse(require("node:fs").readFileSync(process.argv[1]));
+  if (r?.draft === false && r.prerelease === false && /^v\d+\.\d+\.\d+$/.test(r.tag_name)) {
+    const helper = r.assets?.find(a => a.name === "lemonpi-bootstrap.mjs" && a.state === "uploaded");
+    console.log(r.tag_name + " " + (helper?.digest ?? "missing"));
+  }
+' "$work/release.json") || fail 'Could not read stable release metadata.'
+[ -n "$release" ] || fail 'No stable release found.'
+tag=${release%% *}
+digest=${release#* }
+[ "$digest" != missing ] || fail 'Missing bootstrap asset or its GitHub digest.'
+helper="$work/lemonpi-bootstrap.mjs"
+gh release download "$tag" --repo "$repo" --pattern lemonpi-bootstrap.mjs --output "$helper" ||
+  fail 'Could not download the bootstrap asset from the selected release.'
+node --input-type=commonjs -e '
+  const sha = require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(process.argv[1]));
+  process.exitCode = "sha256:" + sha.digest("hex") === process.argv[2] ? 0 : 2;
+' "$helper" "$digest" || fail 'Could not verify the bootstrap asset from the selected release.'
+node "$helper" "$tag"
+LEMONPI_BOOTSTRAP
 ```
+
+This installs the validated lemonpi package from the latest stable GitHub Release, then runs the installed `lemonpi install`. Open a new shell and run `lemonpi --version` to see the installed release. The command does not install or upgrade Pi or Claude Code. If Pi setup fails after the CLI has been installed, the CLI stays installed; rerun `lemonpi install` to retry setup.
 
 ## Commands and flags
 
