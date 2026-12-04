@@ -64,7 +64,8 @@ function invalidCompaction(reason) {
   return `settings.json: ${reason}; not changed`;
 }
 
-async function inspectSettingsConfig(ctx, { path, defaultModel, compaction }, preview) {
+async function inspectSettingsConfig(ctx, descriptor, preview) {
+  const { path, defaultModel, compaction } = descriptor;
   const { env } = ctx;
   let contents;
   try {
@@ -75,29 +76,19 @@ async function inspectSettingsConfig(ctx, { path, defaultModel, compaction }, pr
   const absent = contents?.notFound === true;
   const settings = absent ? {} : parseSettings(contents);
   if (settings === null) {
-    return [defaultModel, compaction].map((descriptor) => preview
-      ? unreadableSettings(descriptor, env, descriptor === defaultModel ? 'default model not set' : 'compaction reserves not set')
-      : unknownSettings(descriptor, env));
+    return preview ? unreadableSettingsActions(descriptor, env)
+      : [unknownSettings(defaultModel, env), unknownSettings(compaction, env)];
   }
 
-  const modelItem = inspectDefaultModel(settings, defaultModel, env);
   const plan = planCompactionReserves(settings);
-  if (plan.error) {
-    if (!preview) return [modelItem, item(compaction, 'failed', invalidCompaction(plan.error), env)];
-    const modelAction = modelItem.outcome === 'ok'
-      ? action(defaultModel, 'ok', undefined, env)
-      : action(defaultModel, 'failed', 'settings.json not changed; invalid OpenAI compaction settings', env, true);
-    return [modelAction, action(compaction, 'failed', invalidCompaction(plan.error), env, true)];
-  }
-  if (preview) {
-    return [
-      defaultModelAction(defaultModel, modelItem.outcome !== 'ok', env, true),
-      compactionAction(compaction, plan.keysToRaise.length > 0, env, true),
-    ];
-  }
-  const compactionItem = absent ? missing(compaction, env)
-    : plan.keysToRaise.length > 0 ? item(compaction, 'drift', 'missing or below the minimum — `install` restores it', env)
-      : item(compaction, 'ok', undefined, env);
+  if (preview) return plannedSettingsActions(descriptor, settings, plan, env, true);
+  const modelItem = inspectDefaultModel(settings, defaultModel, env);
+  let compactionItem;
+  if (plan.error) compactionItem = item(compaction, 'failed', invalidCompaction(plan.error), env);
+  else if (absent) compactionItem = missing(compaction, env);
+  else if (plan.keysToRaise.length > 0) {
+    compactionItem = item(compaction, 'drift', 'missing or below the minimum — `install` restores it', env);
+  } else compactionItem = item(compaction, 'ok', undefined, env);
   return [modelItem, compactionItem];
 }
 
@@ -118,8 +109,11 @@ function actionFailure(descriptor, code, env) {
   return action(descriptor, 'failed', `${descriptor.path ?? 'settings.json'}: ${safeCode}`, env, true);
 }
 
-function unreadableSettings(descriptor, env, detail) {
-  return action(descriptor, 'failed', `Pi settings unreadable; ${detail}`, env, true);
+function unreadableSettingsActions({ defaultModel, compaction }, env) {
+  return [
+    action(defaultModel, 'failed', 'Pi settings unreadable; default model not set', env, true),
+    action(compaction, 'failed', 'Pi settings unreadable; compaction reserves not set', env, true),
+  ];
 }
 
 function defaultModelAction(model, changed, env, preview = false) {
@@ -132,6 +126,20 @@ function compactionAction(compaction, changed, env, preview = false) {
   return changed
     ? action(compaction, 'changed', preview ? 'would restore reserve floor' : 'restored reserve floor', env)
     : action(compaction, 'ok', undefined, env);
+}
+
+function plannedSettingsActions({ defaultModel, compaction }, settings, plan, env, preview = false) {
+  const modelChanged = !defaultModelMatches(settings, defaultModel);
+  if (plan.error) {
+    const modelAction = modelChanged
+      ? action(defaultModel, 'failed', 'settings.json not changed; invalid OpenAI compaction settings', env, true)
+      : action(defaultModel, 'ok', undefined, env);
+    return [modelAction, action(compaction, 'failed', invalidCompaction(plan.error), env, true)];
+  }
+  return [
+    defaultModelAction(defaultModel, modelChanged, env, preview),
+    compactionAction(compaction, plan.keysToRaise.length > 0, env, preview),
+  ];
 }
 
 async function writeSettingsConfig(ctx, target, settings, existingBytes, backupStamp) {
@@ -165,7 +173,8 @@ async function writeSettingsConfig(ctx, target, settings, existingBytes, backupS
   });
 }
 
-async function installSettingsConfig(ctx, { path, defaultModel, compaction }, backupStamp) {
+async function installSettingsConfig(ctx, descriptor, backupStamp) {
+  const { path, defaultModel, compaction } = descriptor;
   const { env } = ctx;
   const target = join(ctx.agentDir, path);
   let existingBytes;
@@ -176,28 +185,11 @@ async function installSettingsConfig(ctx, { path, defaultModel, compaction }, ba
   }
   const contents = Buffer.isBuffer(existingBytes) ? existingBytes.toString('utf8') : null;
   const settings = existingBytes?.notFound === true ? {} : parseSettings(contents);
-  if (settings === null) {
-    return [
-      unreadableSettings(defaultModel, env, 'default model not set'),
-      unreadableSettings(compaction, env, 'compaction reserves not set'),
-    ];
-  }
+  if (settings === null) return unreadableSettingsActions(descriptor, env);
 
-  const modelChanged = !defaultModelMatches(settings, defaultModel);
   const plan = planCompactionReserves(settings);
-  if (plan.error) {
-    const modelAction = modelChanged
-      ? action(defaultModel, 'failed', 'settings.json not changed; invalid OpenAI compaction settings', env, true)
-      : action(defaultModel, 'ok', undefined, env);
-    return [modelAction, action(compaction, 'failed', invalidCompaction(plan.error), env, true)];
-  }
-
-  const compactionChanged = plan.keysToRaise.length > 0;
-  const actions = [
-    defaultModelAction(defaultModel, modelChanged, env),
-    compactionAction(compaction, compactionChanged, env),
-  ];
-  if (!modelChanged && !compactionChanged) return actions;
+  const actions = plannedSettingsActions(descriptor, settings, plan, env);
+  if (!actions.some(({ outcome }) => outcome === 'changed')) return actions;
 
   // Validate against ordinary numbers, but keep the original spelling and
   // precision of any numbers outside the leaves being written.
