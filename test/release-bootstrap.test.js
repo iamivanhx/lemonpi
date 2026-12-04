@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 
+const candidateVersion = '1.4.2';
+const assetName = `lemonpi-${candidateVersion}.tgz`;
 const read = (path) => readFileSync(path, 'utf8');
 const quickStart = read('README.md').match(/## Quick start\n[\s\S]*?```sh\n([\s\S]*?)\n```/)?.[1];
 const helpers = String.raw`
@@ -103,20 +105,20 @@ function packCandidate(root, damage = () => {}) {
   mkdirSync(source);
   for (const path of ['bin', 'src']) cpSync(path, join(source, path), { recursive: true });
   const manifest = JSON.parse(read('package.json'));
-  writeFileSync(join(source, 'package.json'), JSON.stringify({ ...manifest, version: '1.4.2' }));
+  writeFileSync(join(source, 'package.json'), JSON.stringify({ ...manifest, version: candidateVersion }));
   damage(source);
   const packed = run('npm', ['pack', '--offline', '--ignore-scripts', '--cache', join(root, 'pack-cache')], { cwd: source });
   assert.equal(packed.status, 0, packed.stderr);
-  return join(source, 'lemonpi-1.4.2.tgz');
+  return join(source, assetName);
 }
 
 function publishCandidate(machine, asset, overrides) {
   const assets = asset ? [{
-    name: 'lemonpi-1.4.2.tgz', state: 'uploaded',
+    name: assetName, state: 'uploaded',
     digest: `sha256:${createHash('sha256').update(readFileSync(asset)).digest('hex')}`,
   }] : [];
   writeFileSync(machine.release, JSON.stringify({
-    tag_name: 'v1.4.2', draft: false, prerelease: false, assets, ...overrides,
+    tag_name: `v${candidateVersion}`, draft: false, prerelease: false, assets, ...overrides,
   }));
 }
 
@@ -131,7 +133,7 @@ test('the README command installs the selected release and applies its setup fro
   assert.match(bootstrap.stdout, /lemonpi install — Pi 1\.6\.0/);
   const cli = machine.freshShell('lemonpi --version');
   assert.equal(cli.status, 0, cli.stderr);
-  assert.equal(cli.stdout, '1.4.2\n');
+  assert.equal(cli.stdout, `${candidateVersion}\n`);
   const settings = JSON.parse(read(join(machine.agentDir, 'settings.json')));
   assert.equal(settings.defaultModel, 'claude-opus-5-5');
   assert.ok(settings.packages.includes('npm:@tintinweb/pi-subagents'));
@@ -144,7 +146,7 @@ test('a symlinked npm bin directory on PATH works from a fresh shell', (t) => {
 
   const result = machine.bootstrap({ FAKE_ASSET: asset });
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(machine.freshShell('lemonpi --version').stdout, '1.4.2\n');
+  assert.equal(machine.freshShell('lemonpi --version').stdout, `${candidateVersion}\n`);
 });
 
 test('bootstrap refuses a shadowing lemonpi instead of reporting an unusable install', (t) => {
@@ -172,7 +174,7 @@ const failures = [
   ['a missing package asset', {}, { assets: [] }, /Missing package asset/],
   ['a failed package download', { FAKE_DOWNLOAD_ERROR: '1' }, {}, /download package asset/],
   ['a digest mismatch', {}, {
-    assets: [{ name: 'lemonpi-1.4.2.tgz', state: 'uploaded', digest: 'sha256:' + '0'.repeat(64) }],
+    assets: [{ name: assetName, state: 'uploaded', digest: 'sha256:' + '0'.repeat(64) }],
   }, /validate package/],
   ['an invalid tarball with a matching digest', {}, {}, /validate package/],
   ['a package missing a shipped file', {}, {}, /validate package/,
@@ -203,7 +205,7 @@ for (const [label, env, release, message, damage] of failures) {
     mkdirSync(machine.agentDir, { recursive: true });
     writeFileSync(installed, oldCli, { mode: 0o755 });
     writeFileSync(settings, oldSettings);
-    const asset = damage ? packCandidate(machine.root, damage) : join(machine.root, 'lemonpi-1.4.2.tgz');
+    const asset = damage ? packCandidate(machine.root, damage) : join(machine.root, assetName);
     if (!damage) writeFileSync(asset, 'not a tarball');
     publishCandidate(machine, asset, release);
 
@@ -225,5 +227,5 @@ test('partial Pi setup keeps the installed CLI and reports the setup exit result
   const result = machine.bootstrap({ FAKE_ASSET: asset, FAKE_PI_FAILURE: 'npm:pi-footer' });
   assert.equal(result.status, 1, `${result.stderr}\n${result.stdout}`);
   assert.match(result.stdout, /Result: partial — exit 1/);
-  assert.equal(machine.freshShell('lemonpi --version').stdout, '1.4.2\n');
+  assert.equal(machine.freshShell('lemonpi --version').stdout, `${candidateVersion}\n`);
 });
