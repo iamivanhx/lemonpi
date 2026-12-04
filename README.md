@@ -98,7 +98,7 @@ lemonpi uses `$HOME/.pi/agent` when `PI_CODING_AGENT_DIR` is unset or empty. A v
 lemonpi owns these settings and files under your Pi agent directory:
 
 - The default model `claude-code/claude-opus-5-5`: `defaultProvider` and `defaultModel` in `settings.json`.
-- The compaction reserve floor for the four `openai/` models: only `compaction.modelOverrides["openai/<modelId>"].reserveTokens` in global `settings.json`. Missing or below-floor values are Drift; equal or higher valid values are left alone.
+- The compaction reserve floor for the four `openai/` models: only `compaction.modelOverrides["openai/<modelId>"].reserveTokens` in global `settings.json`. Missing values or valid values below the floor are Drift; equal or higher valid values are left alone. Invalid managed values are reported as failures, not replaced.
 - The OpenAI model metadata declared in `src/owned-config/openai-models.js`, merged into `models.json` for `openai` and `openai-codex`.
 - The three built-in subagent overrides and disabled `explorer` listed in [Subagents](#subagents). The eight workflow agents from [iamivanhx/skills](https://github.com/iamivanhx/skills) are not owned config.
 - The pi-subagents settings: `subagents.json`.
