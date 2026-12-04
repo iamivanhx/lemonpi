@@ -132,7 +132,7 @@ for (const command of ['install', 'update']) {
 // The four overrides emitted by 669605b^, before #55 replaced these IDs.
 const retiredModelIds = ['gpt-6-astra', 'gpt-6.1-sol'];
 const openaiProviders = ['openai', 'openai-codex'];
-function pre55Overrides(provider) {
+function retiredAstraAndSolOverrides(provider) {
   const metadata = {
     reasoning: true, input: ['text', 'image'], maxTokens: 128000,
     thinkingLevelMap: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
@@ -165,7 +165,7 @@ test('status names the pre-#55 overrides that install removes after backing up m
   const current = JSON.parse(await readFile(target));
   const withRetired = structuredClone(current);
   for (const provider of openaiProviders) {
-    Object.assign(withRetired.providers[provider].modelOverrides, pre55Overrides(provider));
+    Object.assign(withRetired.providers[provider].modelOverrides, retiredAstraAndSolOverrides(provider));
   }
   const before = Buffer.from(`\uFEFF${JSON.stringify(withRetired)}\r\n`);
   await writeFile(target, before);
@@ -194,14 +194,14 @@ test('user-extended retired overrides are not drift and survive a models.json re
   const target = join(fake.piCodingAgentDir, 'models.json');
   assert.equal(await run(['install'], fake.host), 0, fake.stdout.text);
   const kept = JSON.parse(await readFile(target));
-  const api = pre55Overrides('openai');
+  const api = retiredAstraAndSolOverrides('openai');
   api['gpt-6-astra'].compat = { supportsToolSearch: true };
   api['gpt-6.1-sol'].cost.customRate = 1;
-  const codex = pre55Overrides('openai-codex');
+  const codex = retiredAstraAndSolOverrides('openai-codex');
   codex['gpt-6-astra'].cost.tiers[0].customRate = 3;
   Object.assign(kept.providers.openai.modelOverrides, api, { custom: { maxTokens: 100 } });
   kept.providers['openai-codex'].modelOverrides['gpt-6-astra'] = codex['gpt-6-astra'];
-  kept.providers.other = { baseUrl: 'http://localhost:1234', modelOverrides: pre55Overrides('openai') };
+  kept.providers.other = { baseUrl: 'http://localhost:1234', modelOverrides: retiredAstraAndSolOverrides('openai') };
   const bytes = JSON.stringify(kept);
   await writeFile(target, bytes);
   const keptStatus = await runWithOutput('status', fake);
