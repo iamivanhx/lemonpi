@@ -57,17 +57,20 @@ test('runner bounds shutdown when an escaped descendant retains output pipes', {
     const child = require('node:child_process').spawn(process.execPath, [
       '-e', 'process.stdout.write("escaped-ready"); setInterval(() => {}, 1000)',
     ], { detached: true, stdio: ['ignore', 'inherit', 'inherit'] });
-    process.stdout.write(String(child.pid) + '\\n');
     child.unref();
+    // Report the pid after the descendant's output, the order a loaded CI runner can produce.
+    setTimeout(() => process.stdout.write('\\nescaped-pid=' + child.pid + '\\n'), 300);
   `], { timeout: 1000 });
 
-  const descendantPid = Number(result.stdout.split('\n')[0]);
+  // Output order is not guaranteed, so find the tagged pid line wherever it landed.
+  const descendantPid = Number(/^escaped-pid=(\d+)$/m.exec(result.stdout)?.[1]);
   try {
     assert.match(result.stdout, /escaped-ready/);
     assert.equal(result.code, 0);
   } finally {
     try {
-      process.kill(descendantPid, 'SIGKILL');
+      // With no pid reported, the assertions above say what went wrong.
+      if (Number.isInteger(descendantPid)) process.kill(descendantPid, 'SIGKILL');
     } catch (error) {
       // Cleanup may race with descendant exit; other signal errors must fail the test.
       if (error.code !== 'ESRCH') throw error;
