@@ -150,7 +150,9 @@ function bootstrap(tag) {
 async function checkBundledFiles() {
   const { ownedConfig } = await import('../src/owned-config/manifest.js');
   for (const descriptor of ownedConfig) {
-    if (descriptor.kind === 'shipped-file') readFileSync(descriptor.source);
+    if (descriptor.kind !== 'shipped-file') continue;
+    const bytes = readFileSync(descriptor.source);
+    if (descriptor.path.endsWith('.json')) JSON.parse(bytes.toString('utf8'));
   }
 }
 

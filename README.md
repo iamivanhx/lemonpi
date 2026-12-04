@@ -22,6 +22,8 @@ lemonpi configures an existing Pi with Ivan's packages, settings, subagent defin
 
 ## Quick start
 
+**Not available yet.** Wait for the first verified stable release before running this command. Without a stable release, it exits without installing anything; it never falls back to `main`.
+
 Use Node with npm and a **user-writable global prefix** whose `bin` directory is on `PATH` in new shells (for example, a per-user Node version manager). Run `gh auth login` with a current GitHub CLI and an account with read access to `iamivanhx/lemonpi`. Then copy and run this one command in a POSIX-compatible shell:
 
 ```sh

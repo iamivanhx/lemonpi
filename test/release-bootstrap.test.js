@@ -100,16 +100,16 @@ writeFileSync(settingsPath, JSON.stringify(settings));
   return { root, agentDir, prefix, release, freshShell, bootstrap: (extraEnv) => freshShell(quickStart, extraEnv) };
 }
 
-function packCandidate(root, damage = () => {}) {
-  const source = join(root, 'candidate');
+function packCandidate(root, damage = () => {}, version = candidateVersion) {
+  const source = join(root, `candidate-${version}`);
   mkdirSync(source);
   for (const path of ['bin', 'src']) cpSync(path, join(source, path), { recursive: true });
   const manifest = JSON.parse(read('package.json'));
-  writeFileSync(join(source, 'package.json'), JSON.stringify({ ...manifest, version: candidateVersion }));
+  writeFileSync(join(source, 'package.json'), JSON.stringify({ ...manifest, version }));
   damage(source);
   const packed = run('npm', ['pack', '--offline', '--ignore-scripts', '--cache', join(root, 'pack-cache')], { cwd: source });
   assert.equal(packed.status, 0, packed.stderr);
-  return join(source, assetName);
+  return join(source, `lemonpi-${version}.tgz`);
 }
 
 function publishCandidate(machine, asset, overrides) {
@@ -218,6 +218,37 @@ for (const [label, env, release, message, damage] of failures) {
     assert.equal(read(settings), oldSettings);
   });
 }
+
+test('malformed shipped JSON is rejected before replacing an npm-installed CLI or touching Pi state', (t) => {
+  const machine = cleanMachine(t);
+  const oldAsset = packCandidate(machine.root, undefined, '0.1.0');
+  const initialInstall = run('npm', [
+    'install', oldAsset, '--global', '--prefix', machine.prefix, '--offline', '--ignore-scripts',
+    '--cache', join(machine.root, 'install-cache'),
+  ], { cwd: machine.root });
+  assert.equal(initialInstall.status, 0, initialInstall.stderr);
+  assert.equal(machine.freshShell('lemonpi --version').stdout, '0.1.0\n');
+
+  const settings = join(machine.agentDir, 'settings.json');
+  const subagents = join(machine.agentDir, 'subagents.json');
+  const oldSettings = '{"defaultModel":"keep me","packages":[]}\n';
+  const oldSubagents = '{}\n';
+  mkdirSync(machine.agentDir, { recursive: true });
+  writeFileSync(settings, oldSettings);
+  writeFileSync(subagents, oldSubagents);
+
+  const asset = packCandidate(machine.root, (source) => {
+    writeFileSync(join(source, 'src/owned-config/shipped-content/subagents.json'), '{ not valid JSON\n');
+  });
+  publishCandidate(machine, asset);
+
+  const result = machine.bootstrap({ FAKE_ASSET: asset });
+  assert.equal(result.status, 2, `${result.stderr}\n${result.stdout}`);
+  assert.match(result.stderr, /Could not validate package/);
+  assert.equal(machine.freshShell('lemonpi --version').stdout, '0.1.0\n');
+  assert.equal(read(settings), oldSettings);
+  assert.equal(read(subagents), oldSubagents);
+});
 
 test('partial Pi setup keeps the installed CLI and reports the setup exit result', (t) => {
   const machine = cleanMachine(t);
