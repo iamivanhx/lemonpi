@@ -12,7 +12,8 @@ const note = '{"bump":"patch","description":"Keep local extensions enabled durin
 
 function pr(t, change, {
   author = { id: 17, type: 'User' }, branch = 'topic', headRepo = 11,
-  botId = '42', base = 'main', hasPending = true, baseAdvances = false, eventMatchesMerge = true,
+  botId = '42', base = 'main', hasPending = true, hasChangelog = false,
+  baseAdvances = false, eventMatchesMerge = true,
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'lemonpi-changeset-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -31,6 +32,7 @@ function pr(t, change, {
   };
   git('init', '-qb', base);
   if (hasPending) write(pending, note);
+  if (hasChangelog) write('CHANGELOG.md', 'Previous release');
   commit('Base');
   git('switch', '-qc', branch);
   write('CHANGELOG.md', 'New changelog');
@@ -152,6 +154,12 @@ test('PR check exempts the first release when there are no pending changesets', 
   const result = pr(t, () => {}, { ...release, hasPending: false });
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /generated release PR/);
+});
+
+test('PR check does not exempt a later release unless it consumes changesets', (t) => {
+  const result = pr(t, () => {}, { ...release, hasPending: false, hasChangelog: true });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /later release PR must consume/);
 });
 
 test('PR check does not exempt a stale release PR missing a newly merged changeset', (t) => {

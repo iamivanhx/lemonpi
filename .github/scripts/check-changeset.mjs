@@ -67,12 +67,16 @@ function check() {
 
   const decisions = changes.filter(([, path]) => path === '.changesets' || path.startsWith(directory));
   if (isReleasePr(pr)) {
-    if (!changes.some(([status, path]) => (status === 'A' || status === 'M') && path === 'CHANGELOG.md')) {
+    const changelogStatus = changes.find(([, path]) => path === 'CHANGELOG.md')?.[0];
+    if (changelogStatus !== 'A' && changelogStatus !== 'M') {
       throw new Error('The generated release PR must update CHANGELOG.md.');
     }
     if (decisions.some(([status, path]) => status !== 'D' || !decisionPath.test(path))
         || git('ls-tree', '--name-only', merge, '--', '.changesets').length > 0) {
       throw new Error('The generated release PR must consume all pending changesets without adding or editing any.');
+    }
+    if (decisions.length === 0 && changelogStatus !== 'A') {
+      throw new Error('A later release PR must consume pending changesets.');
     }
     console.log('Changeset check passed: generated release PR.');
     return;
