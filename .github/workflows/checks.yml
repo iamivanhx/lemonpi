@@ -1,59 +1,31 @@
 name: Checks
 
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-jobs:
-  test:
-    name: Tests (${{ matrix.os }}, Node ${{ matrix.node }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest]
-        node: ['22.19.0', 'current']
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node 20.9.0 for the rejection test
-        if: &runs_old_node_test matrix.os == 'ubuntu-latest' && matrix.node == '22.19.0'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '20.9.0'
-          package-manager-cache: false
-      - name: Save the Node 20.9.0 executable path
-        if: *runs_old_node_test
-        shell: bash
-        run: |
-          old_node=$(command -v node)
-          printf 'LEMONPI_TEST_OLD_NODE=%s\n' "$old_node" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ matrix.node }}
-          package-manager-cache: false
-      - name: Run test suite
-        shell: bash
-        run: |
-          test_home=$(mktemp -d "$RUNNER_TEMP/lemonpi-home.XXXXXX")
-          export HOME="$test_home" PI_CODING_AGENT_DIR="$test_home/.pi/agent"
-          node --version
-          npm test
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
-  secret-scan:
-    name: Secret scan
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+jobs:
+  linux:
+    name: Tests and PR secret scan (Linux)
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
           persist-credentials: false
+      # Scan before running tests from the PR in this job.
       - name: Install pinned Gitleaks CLI
+        if: &pull_request_only github.event_name == 'pull_request'
         shell: bash
         run: |
           version=8.30.1
@@ -66,15 +38,66 @@ jobs:
             | sha256sum -c -
           tar -xzf "$archive" gitleaks
       - name: Scan PR commits and merge result
+        if: *pull_request_only
         shell: bash
         env:
           GITLEAKS_CONFIG_TOML: |
             [extend]
             useDefault = true
         run: |
-          # On pull_request, both jobs check out the event's synthetic merge commit.
+          # On pull_request, GITHUB_SHA is the event's synthetic merge commit.
           base=$(git rev-parse --verify "${GITHUB_SHA}^1")
           # Read history without loading ignore files from the PR's working tree.
           "$RUNNER_TEMP/gitleaks" git --no-banner --no-color --verbose --redact=100 \
             --ignore-gitleaks-allow --gitleaks-ignore-path /dev/null \
             --log-opts="--diff-merges=first-parent --text --no-textconv --no-ext-diff $base..$GITHUB_SHA" .git
+      - name: Set up Node 20.9.0 for the rejection test
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '20.9.0'
+          package-manager-cache: false
+      - name: Save the Node 20.9.0 executable path
+        shell: bash
+        run: |
+          old_node=$(command -v node)
+          printf 'LEMONPI_TEST_OLD_NODE=%s\n' "$old_node" >> "$GITHUB_ENV"
+      - name: Set up Node 22.19.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.19.0'
+          package-manager-cache: false
+      - name: Run test suite on Node 22.19.0
+        shell: bash
+        run: &run_test_suite |
+          test_home=$(mktemp -d "$RUNNER_TEMP/lemonpi-home.XXXXXX")
+          export HOME="$test_home" PI_CODING_AGENT_DIR="$test_home/.pi/agent"
+          node --version
+          npm test
+      - name: Set up Node current
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 'current'
+          package-manager-cache: false
+      - name: Run test suite on Node current
+        shell: bash
+        run: *run_test_suite
+
+  macos:
+    name: Tests (macos-latest, Node ${{ matrix.node }})
+    runs-on: macos-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22.19.0', 'current']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Run test suite
+        shell: bash
+        run: *run_test_suite
