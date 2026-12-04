@@ -38,5 +38,5 @@ Each push to `main` reruns the workflow. If a release PR is open, it is rebuilt 
 The workflow commits through the GitHub API as the release app, without a custom author or signature, so GitHub signs each commit and shows it as verified under the app's identity. The maintainer's signing key is never used, and the app has no ruleset bypass. One-time setup:
 
 1. Create a GitHub App owned by the maintainer, installed only on this repository, with repository permissions **Contents**, **Pull requests**, and **Workflows** set to read and write. Workflows lets the release branch move onto a `main` that changed `.github/workflows/`.
-2. Set the Actions variable `LEMONPI_RELEASE_APP_CLIENT_ID` to the app's client ID and the Actions secret `LEMONPI_RELEASE_APP_PRIVATE_KEY` to a private key generated for it.
+2. Create the `release` environment with a deployment branch rule allowing only `main`. Set its variable `LEMONPI_RELEASE_APP_CLIENT_ID` to the app's client ID and its secret `LEMONPI_RELEASE_APP_PRIVATE_KEY` to a private key generated for the app. Keep the key out of repository-level secrets, which a workflow changed on a PR branch could read.
 3. Set `LEMONPI_RELEASE_BOT_ID` to the user ID of the app's bot account, `<app-slug>[bot]` (`gh api users/<app-slug>%5Bbot%5D --jq .id`).

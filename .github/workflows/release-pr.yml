@@ -20,6 +20,9 @@ jobs:
   prepare:
     name: Prepare or refresh the release PR
     if: github.ref == 'refs/heads/main'
+    # The app key is an environment secret that only main can deploy to, so a workflow
+    # changed on a PR branch cannot read it.
+    environment: release
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
