@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  assetName, candidateVersion, cleanMachine, packCandidate, publishCandidate, read, run,
+  assetName, candidateVersion, cleanMachine, installOlder, packCandidate, publishCandidate, read,
 } from './helpers/release-machine.js';
 
 test('the README command installs the selected release and applies its setup from an empty machine', (t) => {
@@ -105,13 +105,7 @@ for (const [label, env, release, message, damage] of failures) {
 
 test('malformed shipped JSON is rejected before replacing an npm-installed CLI or touching Pi state', (t) => {
   const machine = cleanMachine(t);
-  const oldAsset = packCandidate(machine.root, undefined, '0.1.0');
-  const initialInstall = run('npm', [
-    'install', oldAsset, '--global', '--prefix', machine.prefix, '--offline', '--ignore-scripts',
-    '--cache', join(machine.root, 'install-cache'),
-  ], { cwd: machine.root });
-  assert.equal(initialInstall.status, 0, initialInstall.stderr);
-  assert.equal(machine.freshShell('lemonpi --version').stdout, '0.1.0\n');
+  installOlder(machine);
 
   const settings = join(machine.agentDir, 'settings.json');
   const subagents = join(machine.agentDir, 'subagents.json');
