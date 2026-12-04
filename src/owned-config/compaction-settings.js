@@ -18,7 +18,7 @@ export function planCompactionReserves(settings) {
     return { error: 'compaction.modelOverrides must be an object' };
   }
 
-  const changes = {};
+  const keysToRaise = [];
   for (const id of openaiModelIds) {
     const key = `openai/${id}`;
     const entry = overrides?.[key];
@@ -31,10 +31,18 @@ export function planCompactionReserves(settings) {
       return { error: `${path}.reserveTokens must be a non-negative safe integer` };
     }
     if (reserve === undefined || reserve < reserveFloor) {
-      changes[key] = { ...entry, reserveTokens: reserveFloor };
+      keysToRaise.push(key);
     }
   }
-  return Object.keys(changes).length === 0
-    ? {}
-    : { compaction: { ...compaction, modelOverrides: { ...overrides, ...changes } } };
+  return { keysToRaise };
+}
+
+export function applyCompactionReserves(settings, keysToRaise) {
+  if (keysToRaise.length === 0) return;
+  const compaction = settings.compaction ??= {};
+  const overrides = compaction.modelOverrides ??= {};
+  for (const key of keysToRaise) {
+    const entry = overrides[key] ??= {};
+    entry.reserveTokens = reserveFloor;
+  }
 }

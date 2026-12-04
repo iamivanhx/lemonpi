@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { access, readFile, readdir, stat } from 'node:fs/promises';
+import { access, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { run } from '../src/cli.js';
@@ -72,6 +72,28 @@ for (const command of ['install', 'update']) {
     assert.deepEqual(await readFile(backup), before, 'a no-op does not replace the backup');
   });
 }
+
+test('a reserve-only repair preserves exact numbers outside its owned leaves', async (t) => {
+  const fake = createFakeHost(t);
+  const target = join(fake.piCodingAgentDir, 'settings.json');
+  await writeFile(target, `{
+    "packages": ${JSON.stringify(catalog.map(({ source }) => source))},
+    "defaultProvider": "claude-code",
+    "defaultModel": "claude-opus-5-5",
+    "extension": {"accountId": 9007199254740993},
+    "compaction": {"modelOverrides": {
+      "openai/gpt-6.2-sol": {"keepRecentTokens": 1e400},
+      "openai/gpt-6-luna": {"reserveTokens": 1.5e5}
+    }}
+  }`);
+
+  assert.equal(await run(['install'], fake.host), 0, fake.stdout.text);
+  const saved = await readFile(target, 'utf8');
+  assert.match(saved, /"accountId":\s*9007199254740993/);
+  assert.match(saved, /"keepRecentTokens":\s*1e400/);
+  assert.match(saved, /"reserveTokens":\s*1\.5e5/);
+  assert.equal(JSON.parse(saved).compaction.modelOverrides['openai/gpt-6.2-sol'].reserveTokens, 144384);
+});
 
 const managedKey = 'openai/gpt-6-luna';
 const override = (entry) => ({ modelOverrides: { [managedKey]: entry } });

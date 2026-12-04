@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { sanitizeDiagnostic } from '../sanitize.js';
 import { readShippedContent } from './bundled-data.js';
-import { planCompactionReserves } from './compaction-settings.js';
+import { applyCompactionReserves, planCompactionReserves } from './compaction-settings.js';
 import { ownedConfig } from './manifest.js';
 import { inspectModelsConfig, installModelsConfig } from './models-config.js';
 import { writeOwnedFile } from './writer.js';
@@ -92,11 +92,11 @@ async function inspectSettingsConfig(ctx, { path, defaultModel, compaction }, pr
   if (preview) {
     return [
       defaultModelAction(defaultModel, modelItem.outcome !== 'ok', env, true),
-      compactionAction(compaction, Boolean(plan.compaction), env, true),
+      compactionAction(compaction, plan.keysToRaise.length > 0, env, true),
     ];
   }
   const compactionItem = absent ? missing(compaction, env)
-    : plan.compaction ? item(compaction, 'drift', 'missing or below the minimum — `install` restores it', env)
+    : plan.keysToRaise.length > 0 ? item(compaction, 'drift', 'missing or below the minimum — `install` restores it', env)
       : item(compaction, 'ok', undefined, env);
   return [modelItem, compactionItem];
 }
@@ -174,8 +174,8 @@ async function installSettingsConfig(ctx, { path, defaultModel, compaction }, ba
   } catch (error) {
     return [defaultModel, compaction].map((descriptor) => actionFailure(descriptor, error?.code, env));
   }
-  const settings = existingBytes?.notFound === true ? {}
-    : parseSettings(Buffer.isBuffer(existingBytes) ? existingBytes.toString('utf8') : null);
+  const contents = Buffer.isBuffer(existingBytes) ? existingBytes.toString('utf8') : null;
+  const settings = existingBytes?.notFound === true ? {} : parseSettings(contents);
   if (settings === null) {
     return [
       unreadableSettings(defaultModel, env, 'default model not set'),
@@ -192,14 +192,21 @@ async function installSettingsConfig(ctx, { path, defaultModel, compaction }, ba
     return [modelAction, action(compaction, 'failed', invalidCompaction(plan.error), env, true)];
   }
 
-  const compactionChanged = Boolean(plan.compaction);
+  const compactionChanged = plan.keysToRaise.length > 0;
   const actions = [
     defaultModelAction(defaultModel, modelChanged, env),
     compactionAction(compaction, compactionChanged, env),
   ];
   if (!modelChanged && !compactionChanged) return actions;
 
-  const next = { ...settings, defaultProvider: defaultModel.provider, defaultModel: defaultModel.id, ...plan };
+  // Validate against ordinary numbers, but keep the original spelling and
+  // precision of any numbers outside the leaves being written.
+  const next = contents === null ? {} : JSON.parse(contents.replace(/^\uFEFF/, ''), (_key, value, context) => (
+    typeof value === 'number' ? JSON.rawJSON(context.source) : value
+  ));
+  next.defaultProvider = defaultModel.provider;
+  next.defaultModel = defaultModel.id;
+  applyCompactionReserves(next, plan.keysToRaise);
   const result = await writeSettingsConfig(ctx, target, next, existingBytes, backupStamp);
   if (result.type === 'interrupted') return [];
   return actions.map((entry) => {
