@@ -129,6 +129,93 @@ for (const command of ['install', 'update']) {
   });
 }
 
+// The four overrides emitted by 669605b^, before #55 replaced these IDs.
+const retiredModelIds = ['gpt-6-astra', 'gpt-6.1-sol'];
+const openaiProviders = ['openai', 'openai-codex'];
+function pre55Overrides(provider) {
+  const metadata = {
+    reasoning: true, input: ['text', 'image'], maxTokens: 128000,
+    thinkingLevelMap: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
+  };
+  return {
+    'gpt-6-astra': {
+      ...metadata, name: 'GPT-6 Astra', contextWindow: provider === 'openai' ? 1050000 : 272000,
+      cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5,
+        tiers: [{ inputTokensAbove: 272000, input: 20, output: 75, cacheRead: 2, cacheWrite: 25 }] },
+    },
+    'gpt-6.1-sol': {
+      ...metadata, name: 'GPT-6.1 Sol', contextWindow: provider === 'openai' ? 1050000 : 500000,
+      cost: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5,
+        tiers: [{ inputTokensAbove: 272000, input: 4, output: 15, cacheRead: 0.2, cacheWrite: 5 }] },
+    },
+  };
+}
+
+test('status names the pre-#55 overrides that install removes after backing up models.json', async (t) => {
+  const fake = createFakeHost(t);
+  const target = join(fake.piCodingAgentDir, 'models.json');
+  const backup = join(fake.piCodingAgentDir, 'lemonpi-backups', backupStamp, 'models.json');
+  assert.equal(await run(['install'], fake.host), 0, fake.stdout.text);
+  const current = JSON.parse(await readFile(target));
+  const withRetired = structuredClone(current);
+  for (const provider of openaiProviders) {
+    Object.assign(withRetired.providers[provider].modelOverrides, pre55Overrides(provider));
+  }
+  const before = Buffer.from(`\uFEFF${JSON.stringify(withRetired)}\r\n`);
+  await writeFile(target, before);
+
+  const statusOffset = fake.stdout.text.length;
+  assert.equal(await run(['status'], fake.host), 1, fake.stdout.text.slice(statusOffset));
+  const modelsLine = fake.stdout.text.slice(statusOffset).split('\n').find((line) => line.includes(`${name}: drift`));
+  assert.ok(modelsLine, fake.stdout.text.slice(statusOffset));
+  for (const provider of openaiProviders) {
+    for (const id of retiredModelIds) assert.ok(modelsLine.includes(`${provider}/${id}`), modelsLine);
+  }
+  assert.doesNotMatch(modelsLine, /GPT-6 Astra|GPT-6\.1 Sol|1050000/);
+  assert.deepEqual(await readFile(target), before);
+  await assert.rejects(readFile(backup), { code: 'ENOENT' });
+
+  assert.equal(await run(['install'], fake.host), 0, fake.stdout.text);
+  assert.deepEqual(JSON.parse(await readFile(target)), current);
+  assert.deepEqual(await readFile(backup), before);
+  const afterOffset = fake.stdout.text.length;
+  assert.equal(await run(['status'], fake.host), 0, fake.stdout.text.slice(afterOffset));
+  assert.ok(fake.stdout.text.slice(afterOffset).includes(`${name}: ok`));
+});
+
+test('user-extended retired overrides are not drift and survive a models.json rewrite', async (t) => {
+  const fake = createFakeHost(t);
+  const target = join(fake.piCodingAgentDir, 'models.json');
+  assert.equal(await run(['install'], fake.host), 0, fake.stdout.text);
+  const kept = JSON.parse(await readFile(target));
+  const api = pre55Overrides('openai');
+  api['gpt-6-astra'].compat = { supportsToolSearch: true };
+  api['gpt-6.1-sol'].cost.customRate = 1;
+  const codex = pre55Overrides('openai-codex');
+  codex['gpt-6-astra'].cost.tiers[0].customRate = 3;
+  Object.assign(kept.providers.openai.modelOverrides, api, { custom: { maxTokens: 100 } });
+  kept.providers['openai-codex'].modelOverrides['gpt-6-astra'] = codex['gpt-6-astra'];
+  kept.providers.other = { baseUrl: 'http://localhost:1234', modelOverrides: pre55Overrides('openai') };
+  const bytes = JSON.stringify(kept);
+  await writeFile(target, bytes);
+  const statusOffset = fake.stdout.text.length;
+  assert.equal(await run(['status'], fake.host), 0, fake.stdout.text.slice(statusOffset));
+  assert.ok(fake.stdout.text.slice(statusOffset).includes(`${name}: ok`));
+  assert.equal(await readFile(target, 'utf8'), bytes);
+
+  const withRetired = structuredClone(kept);
+  withRetired.providers['openai-codex'].modelOverrides['gpt-6.1-sol'] = { ...codex['gpt-6.1-sol'], maxTokens: 100 };
+  await writeFile(target, JSON.stringify(withRetired));
+  const mixedOffset = fake.stdout.text.length;
+  assert.equal(await run(['status'], fake.host), 1, fake.stdout.text.slice(mixedOffset));
+  const mixedOutput = fake.stdout.text.slice(mixedOffset);
+  assert.match(mixedOutput, /openai-codex\/gpt-6\.1-sol/);
+  assert.doesNotMatch(mixedOutput, /gpt-6-astra|openai\/gpt-6\.1-sol/);
+  assert.equal(await run(['install'], fake.host), 0, fake.stdout.text);
+  assert.deepEqual(JSON.parse(await readFile(target)), kept);
+  assert.equal(await run(['status'], fake.host), 0);
+});
+
 test('status detects metadata drift, ignores formatting and extra fields, and never writes models.json', async (t) => {
   const fake = createFakeHost(t);
   await seedOwnedConfigFixture(fake);

@@ -144,6 +144,8 @@ lemonpi configures the current GPT-6 family from the [OpenAI model documentation
 
 All four accept text and images and produce text. Pi's `off` maps to `none` only where supported; `minimal` is disabled. Pi 1.6.0 bundles all four, so lemonpi only overrides their metadata; each model keeps Pi's built-in transport, compatibility flags, and image limits. lemonpi removes the Terra definition an earlier version added for Pi 1.4.0, because a full definition would replace Pi's built-in model; an entry carrying any field lemonpi did not write is left alone.
 
+`status` reports retired `gpt-6-astra` and `gpt-6.1-sol` entries under `modelOverrides` for `openai` and `openai-codex` as drift. `install` backs up `models.json` before removing them. If a retired override contains any field lemonpi never wrote, including a nested field, the whole entry is kept and is not reported as drift.
+
 The API context budget comprises at most 922,000 input tokens plus 128,000 output tokens. Public API limits are **not** applied to ChatGPT subscriptions: Codex retains Pi's conservative 272,000 context for Astra and Luna, and uses 500,000 for Sol and Terra (Pi 1.6.0's catalog). Declaring a model does not establish that your subscription has access to it.
 
 Cost estimates use Standard API pricing, including cached reads, 30-minute cache writes, and the request-wide price increase above 272,000 input tokens (2× input/cache and 1.5× output). Codex uses those rates only as estimates, not subscription billing. Fast, Ultrafast, Batch, Flex, regional processing, and longer cache-retention rates are not represented.

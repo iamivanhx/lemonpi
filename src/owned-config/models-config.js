@@ -18,6 +18,33 @@ const RETIRED_MODEL_FIELDS = new Set([
   'id', 'name', 'reasoning', 'input', 'contextWindow', 'maxTokens', 'thinkingLevelMap', 'cost', 'api', 'compat',
 ]);
 
+// Overrides from before #55, which replaced Astra and Sol on both providers.
+const RETIRED_OVERRIDES = {
+  openai: ['gpt-6-astra', 'gpt-6.1-sol'],
+  'openai-codex': ['gpt-6-astra', 'gpt-6.1-sol'],
+};
+// Use the historical field shape, not current model metadata or old values.
+// A user can extend an override inside a nested object or pricing tier, too.
+const RETIRED_OVERRIDE_FIELDS = {
+  name: null, reasoning: null, input: [null], contextWindow: null, maxTokens: null,
+  thinkingLevelMap: { off: null, minimal: null, low: null, medium: null, high: null, xhigh: null, max: null },
+  cost: {
+    input: null, output: null, cacheRead: null, cacheWrite: null,
+    tiers: [{ inputTokensAbove: null, input: null, output: null, cacheRead: null, cacheWrite: null }],
+  },
+};
+
+function onlyWrittenFields(value, fields) {
+  if (Array.isArray(value)) {
+    return Array.isArray(fields) && value.every((entry) => onlyWrittenFields(entry, fields[0]));
+  }
+  if (object(value)) {
+    return object(fields) && Object.entries(value).every(([key, entry]) => Object.hasOwn(fields, key)
+      && onlyWrittenFields(entry, fields[key]));
+  }
+  return true;
+}
+
 function validModels(models) {
   if (!Array.isArray(models) || models.some((model) => !object(model) || typeof model.id !== 'string')) {
     throw new TypeError('Expected model definitions');
@@ -48,9 +75,36 @@ function retireModels(existing) {
   return providers === existing.providers ? existing : { ...existing, providers };
 }
 
-export function mergeModelsConfig(existing, declared = openaiModels) {
+function retireOverrides(existing) {
+  const removedOverrides = [];
+  if (!object(existing.providers)) return { config: existing, removedOverrides };
+  let providers = existing.providers;
+  for (const [providerId, ids] of Object.entries(RETIRED_OVERRIDES)) {
+    const provider = providers[providerId];
+    const overrides = provider?.modelOverrides;
+    if (!object(overrides)) continue;
+    const removed = ids.filter((id) => object(overrides[id])
+      && onlyWrittenFields(overrides[id], RETIRED_OVERRIDE_FIELDS));
+    if (removed.length === 0) continue;
+    const kept = { ...overrides };
+    for (const id of removed) {
+      delete kept[id];
+      removedOverrides.push(`${providerId}/${id}`);
+    }
+    providers = { ...providers, [providerId]: { ...provider, modelOverrides: kept } };
+  }
+  const config = providers === existing.providers ? existing : { ...existing, providers };
+  return { config, removedOverrides };
+}
+
+function planModelsConfig(existing, declared = openaiModels) {
   if (!object(existing)) throw new TypeError('Expected models configuration object');
-  return mergeDeclared(retireModels(existing), declared);
+  const { config, removedOverrides } = retireOverrides(retireModels(existing));
+  return { merged: mergeDeclared(config, declared), removedOverrides };
+}
+
+export function mergeModelsConfig(existing, declared) {
+  return planModelsConfig(existing, declared).merged;
 }
 
 // Own only declared fields. Models arrays merge by ID rather than replacing
@@ -84,15 +138,13 @@ export async function inspectModelsConfig(ctx) {
     const bytes = await ctx.readBytes(target);
     if (bytes?.notFound === true) return { outcome: 'drift', missing: true, merged: mergeModelsConfig({}) };
     if (!Buffer.isBuffer(bytes)) return { outcome: 'failed', code: 'EINVAL' };
-    let existing;
-    let merged;
     try {
-      existing = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
-      merged = mergeModelsConfig(existing);
+      const existing = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
+      const { merged, removedOverrides } = planModelsConfig(existing);
+      return { outcome: isDeepStrictEqual(existing, merged) ? 'ok' : 'drift', bytes, merged, removedOverrides };
     } catch {
       return { outcome: 'failed', unreadable: true };
     }
-    return { outcome: isDeepStrictEqual(existing, merged) ? 'ok' : 'drift', bytes, merged };
   } catch (error) {
     return { outcome: 'failed', code: error?.code };
   }
