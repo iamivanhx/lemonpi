@@ -47,8 +47,8 @@ export const ownedItems = Object.freeze([
   ...shippedFiles,
 ]);
 
-export async function seedOwnedConfigFixture(fake, { defaultModel = true } = {}) {
-  if (defaultModel) {
+export async function seedOwnedConfigFixture(fake, { globalSettings = true } = {}) {
+  if (globalSettings) {
     const settings = await fake.readGlobalSettings();
     await fake.writeGlobalSettings({
       ...settings,

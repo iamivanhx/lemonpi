@@ -138,7 +138,7 @@ test('install --dry-run reports no owned changes for a fully matching machine', 
     packages: [],
     compaction: shippedCompaction,
   });
-  await seedOwnedConfigFixture(fake, { defaultModel: false });
+  await seedOwnedConfigFixture(fake, { globalSettings: false });
   const before = await snapshotTree(fake.piCodingAgentDir);
   const hostWrites = observeHostWrites(fake);
 
@@ -655,7 +655,7 @@ test('settings and backup temporary files are private at creation and retain the
   try {
     for (const finalMode of [0o600, 0o640, 0o644]) {
       const fake = createFakeHost(t);
-      await seedOwnedConfigFixture(fake, { defaultModel: false });
+      await seedOwnedConfigFixture(fake, { globalSettings: false });
       const link = join(fake.piCodingAgentDir, 'settings.json');
       const target = join(fake.home, 'dotfiles/settings.json');
       await mkdir(join(target, '..'), { recursive: true, mode: 0o755 });
@@ -905,7 +905,7 @@ for (const command of ['install', 'update']) {
   for (const relativePath of ['settings.json', 'agents/explorer.md']) {
     test(`${command} cancelled during the ${relativePath} backup leaves the target unchanged and starts no new writes`, async (t) => {
       const fake = createFakeHost(t, { abortAfterRenames: 1 });
-      await seedOwnedConfigFixture(fake, { defaultModel: false });
+      await seedOwnedConfigFixture(fake, { globalSettings: false });
       await fake.writeGlobalSettings({
         defaultProvider: relativePath === 'settings.json' ? 'openai-codex' : 'claude-code',
         defaultModel: relativePath === 'settings.json' ? 'gpt-6-luna' : 'claude-opus-5-5',

@@ -10,7 +10,7 @@ import { seedOwnedConfigFixture } from './helpers/owned-config-fixture.js';
 for (const command of ['install', 'update']) {
   test(`${command} repairs only missing and below-floor OpenAI compaction reserves`, async (t) => {
     const fake = createFakeHost(t);
-    await seedOwnedConfigFixture(fake, { defaultModel: false });
+    await seedOwnedConfigFixture(fake, { globalSettings: false });
     const modelOverrides = {
       'openai/gpt-6.2-sol': { keepRecentTokens: 7000 },
       'openai/gpt-6.1-terra': { reserveTokens: 144383 },
@@ -109,7 +109,7 @@ for (const [label, compaction, diagnostic] of [
 ]) {
   test(`invalid ${label} is reported as a failure without writing settings`, async (t) => {
     const fake = createFakeHost(t);
-    await seedOwnedConfigFixture(fake, { defaultModel: false });
+    await seedOwnedConfigFixture(fake, { globalSettings: false });
     await fake.writeGlobalSettings({
       packages: catalog.map(({ source }) => source),
       defaultProvider: 'local', // Even the default-model repair must not rewrite this file.

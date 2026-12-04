@@ -47,7 +47,7 @@ const catalog = [
 test('primary machine status shows only default-model owned drift and install restores it', async (t) => {
   const fake = createFakeHost(t);
   await fake.writeGlobalSettings(primaryMachineSettings);
-  await seedOwnedConfigFixture(fake, { defaultModel: false });
+  await seedOwnedConfigFixture(fake, { globalSettings: false });
 
   const initialStatusCode = await run(['status'], fake.host);
   const initialStatus = fake.stdout.text;
