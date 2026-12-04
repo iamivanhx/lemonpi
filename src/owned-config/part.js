@@ -252,7 +252,12 @@ async function modelsConfigItem(ctx, descriptor, backupStamp) {
   }
   if (installing) return action(descriptor, result.outcome, result.outcome === 'changed' ? 'configured OpenAI models' : undefined, ctx.env);
   if (result.outcome === 'ok') return item(descriptor, 'ok', undefined, ctx.env);
-  return result.missing ? missing(descriptor, ctx.env) : differs(descriptor, ctx.env);
+  if (result.missing) return missing(descriptor, ctx.env);
+  if (result.removedOverrides.length > 0) {
+    return item(descriptor, 'drift',
+      `retired overrides: ${result.removedOverrides.join(', ')} — \`install\` removes them`, ctx.env);
+  }
+  return differs(descriptor, ctx.env);
 }
 
 async function inspectOwnedItem(ctx, descriptor) {
