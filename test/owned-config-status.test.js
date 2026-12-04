@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { frontMatterOf } from './helpers/agent-front-matter.js';
 import { createFakeHost } from './helpers/fake-host.js';
-import { ownedItems, shippedFiles } from './helpers/owned-config-fixture.js';
+import { ownedItems, shippedFiles, skillsAgentFiles } from './helpers/owned-config-fixture.js';
 import { run } from '../src/cli.js';
 import { mergeModelsConfig } from '../src/owned-config/models-config.js';
 
@@ -90,16 +90,8 @@ async function readShippedAgent(agent) {
 test('shipped agents pin the agreed model and thinking level', async () => {
   for (const [agent, model, thinking] of [
     ['Explore', 'openai/gpt-6-luna', 'high'],
-    ['implementer', 'claude-code/claude-opus-5-5', 'high'],
-    ['merger', 'claude-code/claude-opus-5-5', 'high'],
-    ['scout', 'openai/gpt-6-luna', 'high'],
-    ['researcher', 'openai/gpt-6.2-sol', 'high'],
-    ['reviewer', 'openai/gpt-6.2-astra', 'high'],
-    ['transcript-auditor', 'claude-code/claude-opus-5-5', 'medium'],
-    ['verifier', 'openai/gpt-6.2-sol', 'high'],
     ['general-purpose', 'openai/gpt-6.1-terra', 'medium'],
     ['Plan', 'claude-code/claude-fable-5-2', 'high'],
-    ['skeptic', 'openai/gpt-6.2-astra', 'high'],
   ]) {
     const field = frontMatterOf(await readShippedAgent(agent), agent);
     assert.equal(field('model'), model, `${agent} model`);
@@ -114,23 +106,15 @@ test('retired and unused agents ship disabled so they stop being advertised', as
   }
 });
 
-test('researcher and general-purpose load only the web extension', async () => {
-  for (const agent of ['researcher', 'general-purpose']) {
-    const field = frontMatterOf(await readShippedAgent(agent), agent);
-    assert.equal(field('extensions'), '[pi-web-access]', `${agent} extensions`);
-    assert.equal(field('exclude_extensions'), undefined, `${agent} exclude_extensions`);
-  }
+test('general-purpose loads only the web extension', async () => {
+  const field = frontMatterOf(await readShippedAgent('general-purpose'), 'general-purpose');
+  assert.equal(field('extensions'), '[pi-web-access]');
+  assert.equal(field('exclude_extensions'), undefined);
 });
 
-test('bounded agents set max_turns so graceTurns applies', async () => {
-  for (const [agent, maxTurns] of [
-    ['Explore', '30'],
-    ['transcript-auditor', '40'],
-    ['scout', '60'],
-  ]) {
-    const field = frontMatterOf(await readShippedAgent(agent), agent);
-    assert.equal(field('max_turns'), maxTurns, `${agent} max_turns`);
-  }
+test('Explore sets max_turns so graceTurns applies', async () => {
+  const field = frontMatterOf(await readShippedAgent('Explore'), 'Explore');
+  assert.equal(field('max_turns'), '30');
 });
 
 test('the general-purpose override keeps defaults usable without nesting', async () => {
@@ -148,35 +132,12 @@ function toolsOf(contents) {
     .split('\n').map((line) => line.replace(/^\s+- /, '').trim()).filter(Boolean);
 }
 
-test('scout writes notes and keeps web tools but cannot edit; merger can edit and run checks', async () => {
-  const scout = await readShippedAgent('scout');
-  const scoutField = frontMatterOf(scout, 'scout');
-  assert.deepEqual(toolsOf(scout), ['read', 'grep', 'find', 'bash', 'write']);
-  assert.equal(scoutField('enabled'), undefined, 'scout is enabled');
-  assert.equal(scoutField('extensions'), '[pi-web-access]', 'scout loads only the web extension');
-  assert.equal(scoutField('exclude_extensions'), undefined);
-
-  const merger = await readShippedAgent('merger');
-  const mergerField = frontMatterOf(merger, 'merger');
-  assert.deepEqual(toolsOf(merger), ['read', 'grep', 'find', 'edit', 'write', 'bash']);
-  assert.equal(mergerField('enabled'), undefined, 'merger is enabled');
-  assert.equal(mergerField('extensions'), 'false');
-});
-
 test('every shipped agent sets skills explicitly to the agreed value', async () => {
   const expectedSkillsByAgent = {
     Explore: 'false',
     explorer: 'false',
     'general-purpose': 'true',
-    implementer: 'tdd',
-    merger: 'false',
     Plan: 'false',
-    researcher: 'research',
-    reviewer: 'false',
-    scout: 'false',
-    skeptic: 'false',
-    'transcript-auditor': 'false',
-    verifier: 'false',
   };
   const agentsDir = new URL('../src/owned-config/shipped-content/agents/', import.meta.url);
   const shipped = (await readdir(agentsDir)).filter((name) => name.endsWith('.md')).map((name) => name.replace(/\.md$/, '')).sort();
@@ -189,36 +150,9 @@ test('every shipped agent sets skills explicitly to the agreed value', async () 
   }
 });
 
-test('verifier reads a named verify skill by path and otherwise follows the CLI or replay', async () => {
-  const contents = await readShippedAgent('verifier');
-  assert.match(contents, /[Ii]f [^\n]*brief or repo instructions name a verify skill, read[^\n]*by (its )?path/);
-  assert.match(contents, /[Oo]therwise, follow the supplied CLI or replay/);
-});
-
-test('reviewer runs read-only git and the test suite but edits no file', async () => {
-  const contents = await readShippedAgent('reviewer');
-  assert.deepEqual(toolsOf(contents)?.sort(), ['bash', 'find', 'grep', 'read']);
-  assert.match(contents, /`git diff` command[^\n]*run it yourself/);
-  assert.match(contents, /read-only git commands/i);
-  for (const command of ['diff', 'log', 'show', 'blame', 'status']) assert.match(contents, new RegExp(`\`${command}\``), `reviewer may run git ${command}`);
-  assert.match(contents, /test suite/);
-  assert.match(contents, /[Ee]dit no file/);
-  assert.match(contents, /no git command that writes/);
-  assert.match(contents, /no tracker writes/);
-  assert.match(contents, /[Nn]ever launch another subagent/);
-  assert.match(contents, /state whether you confirmed it by reading or running/);
-});
-
-test('reviewer requires the pinned head and a clean checkout before running tests', async () => {
-  const contents = await readShippedAgent('reviewer');
-  assert.match(contents, /[Bb]efore running tests, check[^\n]*`git rev-parse HEAD`[^\n]*pinned head/);
-  assert.match(contents, /`git --no-optional-locks status --porcelain=v1 --untracked-files=all`[^\n]*empty/);
-  assert.match(contents, /skip the test suite and say why runtime evidence was not collected/);
-});
-
 test('shipped agents name only built-in tools outside ext: selectors', async () => {
   const builtins = new Set(['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls']);
-  for (const agent of ['Explore', 'general-purpose', 'implementer', 'merger', 'researcher', 'reviewer', 'scout', 'skeptic', 'transcript-auditor', 'verifier']) {
+  for (const agent of ['Explore', 'general-purpose']) {
     const tools = toolsOf(await readShippedAgent(agent));
     assert.ok(tools?.length, `${agent} lists tools`);
     for (const tool of tools) {
@@ -276,6 +210,21 @@ test('status and doctor list all correctly owned config as ok', async (t) => {
   assertOwnedItems(status.stdout.text, 'ok');
   assertOwnedItems(doctor.stdout.text, 'ok');
 });
+
+for (const command of ['status', 'doctor']) {
+  test(`${command} does not list existing skills agents as owned config`, async (t) => {
+    const fake = createFakeHost(t);
+    await seedOwnedConfig(fake);
+    for (const path of skillsAgentFiles) {
+      await writeFile(join(fake.piCodingAgentDir, path), 'agent managed by the skills repo\n');
+    }
+
+    const code = await run([command], fake.host);
+
+    for (const path of skillsAgentFiles) assert.ok(!fake.stdout.text.includes(path), `${path} is not reported`);
+    assert.equal(code, 0, fake.stdout.text);
+  });
+}
 
 test('status detects byte and CRLF-only changes to shipped files', async (t) => {
   for (const change of [

@@ -11,6 +11,12 @@ export const shippedFiles = Object.freeze([
   'agents/Plan.md',
   'agents/explorer.md',
   'agents/general-purpose.md',
+  'extensions/pi-footer.json',
+  'subagents.json',
+  'tasks-config.json',
+]);
+
+export const skillsAgentFiles = Object.freeze([
   'agents/implementer.md',
   'agents/merger.md',
   'agents/researcher.md',
@@ -19,9 +25,6 @@ export const shippedFiles = Object.freeze([
   'agents/skeptic.md',
   'agents/transcript-auditor.md',
   'agents/verifier.md',
-  'extensions/pi-footer.json',
-  'subagents.json',
-  'tasks-config.json',
 ]);
 
 export const defaultModelItem = 'default model (claude-code/claude-opus-5-5)';
