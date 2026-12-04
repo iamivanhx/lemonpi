@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -22,7 +22,7 @@ function run(command, args, options) {
   return result;
 }
 
-function cleanMachine(t) {
+function cleanMachine(t, { alias = false, shadow = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'lemonpi-bootstrap-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, 'home');
@@ -32,13 +32,20 @@ function cleanMachine(t) {
   const prefix = join(home, 'npm prefix');
   const release = join(root, 'release.json');
   for (const dir of [home, cwd, fakeBin]) mkdirSync(dir);
+  const prefixBin = join(prefix, 'bin');
+  const pathEntry = alias ? join(root, 'npm bin alias') : prefixBin;
+  if (alias) {
+    mkdirSync(prefixBin, { recursive: true });
+    symlinkSync(prefixBin, pathEntry);
+  }
+  if (shadow) writeFileSync(join(fakeBin, 'lemonpi'), '#!/bin/sh\nprintf "0.1.0\\n"\n', { mode: 0o755 });
   const npm = run('/bin/sh', ['-c', 'command -v npm']);
   assert.equal(npm.status, 0, npm.stderr);
   symlinkSync(process.execPath, join(fakeBin, 'node'));
   symlinkSync(npm.stdout.trim(), join(fakeBin, 'npm'));
   const env = {
     HOME: home,
-    PATH: [fakeBin, join(prefix, 'bin'), '/usr/bin', '/bin'].join(delimiter),
+    PATH: [fakeBin, pathEntry, '/usr/bin', '/bin'].join(delimiter),
     npm_config_prefix: prefix,
     FAKE_RELEASE: release,
     FAKE_BOOTSTRAP: join(process.cwd(), 'bin/lemonpi-bootstrap.js'),
@@ -129,6 +136,29 @@ test('the README command installs the selected release and applies its setup fro
   const settings = JSON.parse(read(join(machine.agentDir, 'settings.json')));
   assert.equal(settings.defaultModel, 'claude-opus-5-5');
   assert.ok(settings.packages.includes('npm:@tintinweb/pi-subagents'));
+});
+
+test('a symlinked npm bin directory on PATH works from a fresh shell', (t) => {
+  const machine = cleanMachine(t, { alias: true });
+  const asset = packCandidate(machine.root);
+  publishCandidate(machine, asset);
+
+  const result = machine.bootstrap({ FAKE_ASSET: asset });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(machine.freshShell('lemonpi --version').stdout, '1.4.2\n');
+});
+
+test('bootstrap refuses a shadowing lemonpi instead of reporting an unusable install', (t) => {
+  const machine = cleanMachine(t, { shadow: true });
+  const asset = packCandidate(machine.root);
+  publishCandidate(machine, asset);
+
+  const result = machine.bootstrap({ FAKE_ASSET: asset });
+  assert.equal(result.status, 2, result.stdout);
+  assert.match(result.stderr, /another lemonpi.*earlier on PATH/i);
+  assert.equal(machine.freshShell('lemonpi --version').stdout, '0.1.0\n');
+  assert.equal(existsSync(join(machine.prefix, 'bin', 'lemonpi')), false);
+  assert.equal(existsSync(machine.agentDir), false);
 });
 
 const failures = [

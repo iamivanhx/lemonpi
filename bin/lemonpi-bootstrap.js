@@ -1,7 +1,7 @@
 // Standalone: publish this file as lemonpi-bootstrap.mjs alongside the npm tarball.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { accessSync, constants, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 
@@ -94,14 +94,41 @@ export function acquireRelease(directory, tag) {
   return { archive, version };
 }
 
+function samePath(left, right) {
+  if (resolve(left) === resolve(right)) return true;
+  try {
+    return realpathSync(left) === realpathSync(right);
+  } catch {
+    return false;
+  }
+}
+
+function isExecutableFile(path) {
+  try {
+    accessSync(path, constants.X_OK);
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function requireVisibleBin(binDir) {
+  for (const entry of (process.env.PATH ?? '').split(delimiter)) {
+    if (samePath(entry, binDir)) return;
+    if (isExecutableFile(resolve(entry, 'lemonpi'))) {
+      throw new Error('Another lemonpi is earlier on PATH. Put the npm global bin directory before it.');
+    }
+  }
+  throw new Error('Put the user-writable npm global bin directory on PATH before installing lemonpi.');
+}
+
 export function installRelease({ archive }) {
   const prefix = step('Could not determine the npm global prefix. Check that npm is installed.', () => (
     output('npm', ['prefix', '--global']).trim()
   ));
+  if (!isAbsolute(prefix)) throw new Error('npm did not report an absolute global prefix.');
   const binDir = join(prefix, 'bin');
-  if (!isAbsolute(prefix) || !(process.env.PATH ?? '').split(delimiter).some((entry) => resolve(entry) === binDir)) {
-    throw new Error('Put the user-writable npm global bin directory on PATH before installing lemonpi.');
-  }
+  requireVisibleBin(binDir);
   step('Could not install lemonpi into the npm global prefix. Check that it is user-writable.', () => {
     npmInstall(archive, prefix);
   });
@@ -127,15 +154,7 @@ async function checkBundledFiles() {
   }
 }
 
-function invokedDirectly() {
-  try {
-    return process.argv[1] !== undefined && realpathSync(process.argv[1]) === import.meta.filename;
-  } catch {
-    return false;
-  }
-}
-
-if (invokedDirectly()) {
+if (process.argv[1] !== undefined && samePath(process.argv[1], import.meta.filename)) {
   try {
     if (process.argv[2] === '--check-bundled-files') await checkBundledFiles();
     else process.exitCode = bootstrap(process.argv[2]);
