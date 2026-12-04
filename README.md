@@ -176,7 +176,7 @@ LEMONPI_PI_SDK=/path/to/pi-coding-agent/dist/index.js node --test test/pi-compac
 
 ## Contributing
 
-Add a [changeset](docs/changesets.md) to each PR, even if it has nothing to release.
+Add a [changeset](docs/changesets.md) to each ordinary PR, even if it has nothing to release.
 
 ## Troubleshooting
 
