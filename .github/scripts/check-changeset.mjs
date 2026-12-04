@@ -1,9 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-const directory = '.changesets/';
-const decisionPath = /^\.changesets\/[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u;
-const bumps = new Set(['patch', 'minor', 'major']);
+import { decisionPath, directory, parseDecision } from './changesets.mjs';
 
 function git(...args) {
   return execFileSync('git', args, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -26,20 +24,7 @@ function validateDecision(merge, path) {
   const blobId = /^(?:100644|100755) blob ([a-f0-9]+)\t/u.exec(entry)?.[1];
   if (!blobId) throw new Error(`Changeset ${label} must be a regular file.`);
 
-  let decision;
-  try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(git('cat-file', 'blob', blobId));
-    decision = JSON.parse(text);
-  } catch {
-    throw new Error(`Changeset ${label} must contain valid UTF-8 JSON.`);
-  }
-  if (decision && typeof decision === 'object' && !Array.isArray(decision)) {
-    const { bump, description } = decision;
-    const fieldCount = Object.keys(decision).length;
-    if (bump === 'none' && fieldCount === 1) return;
-    if (bumps.has(bump) && typeof description === 'string' && description.trim() && fieldCount === 2) return;
-  }
-  throw new Error(`Invalid changeset ${label}; use {"bump":"none"} or patch, minor, or major with a nonblank description.`);
+  parseDecision(git('cat-file', 'blob', blobId), path);
 }
 
 function isReleasePr(pr) {

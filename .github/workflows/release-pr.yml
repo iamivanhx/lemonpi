@@ -1,0 +1,47 @@
+name: Release PR
+
+# Dispatch opens or refreshes the one release PR. A push to main only refreshes an open one.
+# Neither merges it, creates a tag, nor publishes a package: the maintainer decides by merging.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-pr
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare or refresh the release PR
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.19.0'
+          package-manager-cache: false
+      # The release app's own short-lived token, limited to this repository and these writes.
+      # Commits it creates through the API carry no custom author, so GitHub signs and verifies them
+      # as the app. The maintainer's signing key is never used, and the app gets no ruleset bypass.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
+        with:
+          client-id: ${{ vars.LEMONPI_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.LEMONPI_RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          # Needed to move release/lemonpi onto a main that changed .github/workflows.
+          permission-workflows: write
+      - name: Open or refresh the release PR
+        env:
+          LEMONPI_RELEASE_TOKEN: ${{ steps.app-token.outputs.token }}
+          LEMONPI_BASE_SHA: ${{ github.sha }}
+        run: node .github/scripts/release-pr.mjs

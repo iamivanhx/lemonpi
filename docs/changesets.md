@@ -24,3 +24,19 @@ The check accepts only the fields shown. A file already on the base branch does 
 The release-preparation workflow ([#79](https://github.com/iamivanhx/lemonpi/issues/79)) must open its PR into `main` from the same repository's reserved `release/lemonpi` branch, using its own GitHub App bot account. Set the repository Actions variable `LEMONPI_RELEASE_BOT_ID` to that account's numeric GitHub **user ID** (the PR author's `user.id`, not the app ID). Keep writes to the reserved branch under the release automation's control. Leave the variable unset until the automation exists; that disables the exemption.
 
 The check uses GitHub's PR author and repository metadata, never the PR title. A matching release PR must update `CHANGELOG.md` and consume all pending changesets without adding or editing any. Only the baseline release that adds `CHANGELOG.md` can proceed with none pending. The `Validate PR changeset` check runs from the default branch and reads the proposed merge as data. It does not check out PR code or publish a release. Run it on a PR after the workflow lands on the default branch, before making it required.
+
+## Prepare a release
+
+Run the **Release PR** workflow from the Actions tab (`workflow_dispatch` on `main`). It reads the pending changesets on `main` and opens one PR from `release/lemonpi`, or refreshes the one already open. The PR sets the `package.json` version, adds a `CHANGELOG.md` section, and deletes every changeset it consumed:
+
+- The first release is `v0.1.0`, with a baseline summary.
+- Each later release applies the largest pending bump once. For example, two patches and a minor after `v0.2.0` give `v0.3.0`. Each description appears once.
+- `{"bump":"none"}` decisions are consumed without a bump or an entry. If they are all that is pending, no release PR opens.
+
+Each push to `main` reruns the workflow. If a release PR is open, it is rebuilt on the new `main` with all the work now pending, and its new revision reruns the PR checks; results from the old revision do not count. A push never opens a release PR. Neither path merges the PR, creates a tag, or publishes a package: merging it is the maintainer's decision.
+
+The workflow commits through the GitHub API as the release app, without a custom author or signature, so GitHub signs each commit and shows it as verified under the app's identity. The maintainer's signing key is never used, and the app has no ruleset bypass. One-time setup:
+
+1. Create a GitHub App owned by the maintainer, installed only on this repository, with repository permissions **Contents**, **Pull requests**, and **Workflows** set to read and write. Workflows lets the release branch move onto a `main` that changed `.github/workflows/`.
+2. Set the Actions variable `LEMONPI_RELEASE_APP_CLIENT_ID` to the app's client ID and the Actions secret `LEMONPI_RELEASE_APP_PRIVATE_KEY` to a private key generated for it.
+3. Set `LEMONPI_RELEASE_BOT_ID` to the user ID of the app's bot account, `<app-slug>[bot]` (`gh api users/<app-slug>%5Bbot%5D --jq .id`).
