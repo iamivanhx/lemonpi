@@ -1,0 +1,32 @@
+name: Changesets
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: changesets-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate PR changeset
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The event's merge commit and its direct parents are enough for the diff.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.19.0'
+          package-manager-cache: false
+      - name: Check release decision
+        env:
+          LEMONPI_RELEASE_BOT_ID: ${{ vars.LEMONPI_RELEASE_BOT_ID }}
+        run: node .github/scripts/check-changeset.mjs
