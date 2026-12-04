@@ -82,7 +82,7 @@ jobs:
         shell: bash
         run: *run_test_suite
 
-  test:
+  macos:
     name: Tests (macos-latest, Node ${{ matrix.node }})
     runs-on: macos-latest
     timeout-minutes: 10
