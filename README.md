@@ -174,6 +174,10 @@ LEMONPI_PI_SDK=/path/to/pi-coding-agent/dist/index.js node --test test/pi-compac
 
 > **Placeholder — Area 4:** this section will be completed by the Private skills area.
 
+## Contributing
+
+Add a [changeset](docs/changesets.md) to each ordinary PR, even if it has nothing to release.
+
 ## Troubleshooting
 
 > **Placeholder — Area 5:** this section will be completed by the Readiness area.
