@@ -10,10 +10,14 @@ const shippedFiles = [
 
 export const ownedConfig = Object.freeze([
   Object.freeze({
-    kind: 'default-model',
-    name: 'default model (claude-code/claude-opus-5-5)',
-    defaultProvider: 'claude-code',
-    defaultModel: 'claude-opus-5-5',
+    kind: 'settings-config',
+    path: 'settings.json',
+    defaultModel: Object.freeze({
+      name: 'default model (claude-code/claude-opus-5-5)',
+      provider: 'claude-code',
+      id: 'claude-opus-5-5',
+    }),
+    compaction: Object.freeze({ name: 'OpenAI compaction reserves (settings.json)' }),
   }),
   Object.freeze({
     kind: 'models-config',

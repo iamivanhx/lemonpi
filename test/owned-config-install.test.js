@@ -16,7 +16,7 @@ import {
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createFakeHost } from './helpers/fake-host.js';
-import { ownedItems, seedOwnedConfigFixture, shippedFiles, skillsAgentFiles } from './helpers/owned-config-fixture.js';
+import { compactionItem, ownedItems, seedOwnedConfigFixture, shippedCompaction, shippedFiles, skillsAgentFiles } from './helpers/owned-config-fixture.js';
 import { run } from '../src/cli.js';
 import { catalog } from '../src/packages/catalog.js';
 
@@ -136,6 +136,7 @@ test('install --dry-run reports no owned changes for a fully matching machine', 
     defaultProvider: 'claude-code',
     defaultModel: 'claude-opus-5-5',
     packages: [],
+    compaction: shippedCompaction,
   });
   await seedOwnedConfigFixture(fake, { defaultModel: false });
   const before = await snapshotTree(fake.piCodingAgentDir);
@@ -145,6 +146,7 @@ test('install --dry-run reports no owned changes for a fully matching machine', 
 
   const ownedChangeLines = fake.stdout.text.split('\n').filter((line) => (
     line.includes('default model (claude-code/claude-opus-5-5)')
+    || line.includes(compactionItem)
     || line.includes('OpenAI models (models.json)')
     || shippedFiles.some((path) => line.includes(path))
   ));
@@ -259,6 +261,7 @@ test('install changes only the primary-machine default model keys and backs up t
       'npm:@heyhuynhgiabuu/pi-pretty',
     ],
     modelThinkingLevels: { 'openai-codex/gpt-6-luna': 'high' },
+    compaction: shippedCompaction,
   };
   await fake.writeGlobalSettings(oldSettings);
   const settingsPath = join(fake.piCodingAgentDir, 'settings.json');
@@ -272,7 +275,7 @@ test('install changes only the primary-machine default model keys and backs up t
   assert.equal(settings.defaultProvider, 'claude-code');
   assert.equal(settings.defaultModel, 'claude-opus-5-5');
   assert.deepEqual(Object.keys(settings), oldKeyOrder);
-  for (const key of ['theme', 'modelThinkingLevels', 'lastChangelogVersion', 'packages']) {
+  for (const key of ['theme', 'modelThinkingLevels', 'lastChangelogVersion', 'packages', 'compaction']) {
     assert.deepEqual(settings[key], oldSettings[key], `${key} is unchanged`);
   }
   assert.equal(fake.stdout.text.split('default model (claude-code/claude-opus-5-5): set to claude-code/claude-opus-5-5').length - 1, 1);
@@ -306,6 +309,7 @@ test('install leaves an already-correct default model untouched and appends miss
   await correct.writeGlobalSettings({
     defaultProvider: 'claude-code',
     defaultModel: 'claude-opus-5-5',
+    compaction: shippedCompaction,
     packages: [
       'npm:@tintinweb/pi-subagents',
       'git:github.com/earendil-works/pi-review',
@@ -325,7 +329,7 @@ test('install leaves an already-correct default model untouched and appends miss
   const after = await stat(settingsPath, { bigint: true });
   assert.equal(correctCode, 0, correct.stdout.text);
   assert.deepEqual(after.mtimeNs, before.mtimeNs);
-  assert.match(correct.stdout.text, /OK: 9 items/);
+  assert.match(correct.stdout.text, /OK: 10 items/);
   assert.doesNotMatch(correct.stdout.text, /default model \(claude-code\/claude-opus-5-5\): set to/);
   await assert.rejects(access(join(correct.piCodingAgentDir, 'lemonpi-backups')));
 
@@ -334,7 +338,7 @@ test('install leaves an already-correct default model untouched and appends miss
   const missingKeysCode = await run(['install'], missingKeys.host);
   const settings = await missingKeys.readGlobalSettings();
   assert.equal(missingKeysCode, 0, missingKeys.stdout.text);
-  assert.deepEqual(Object.keys(settings), ['packages', 'defaultProvider', 'defaultModel']);
+  assert.deepEqual(Object.keys(settings), ['packages', 'defaultProvider', 'defaultModel', 'compaction']);
   assert.equal(settings.defaultProvider, 'claude-code');
   assert.equal(settings.defaultModel, 'claude-opus-5-5');
 });
@@ -906,6 +910,7 @@ for (const command of ['install', 'update']) {
         defaultProvider: relativePath === 'settings.json' ? 'openai-codex' : 'claude-code',
         defaultModel: relativePath === 'settings.json' ? 'gpt-6-luna' : 'claude-opus-5-5',
         packages: catalog.map(({ source }) => source),
+        compaction: shippedCompaction,
       });
       const target = join(fake.piCodingAgentDir, relativePath);
       if (relativePath !== 'settings.json') await writeFile(target, 'local edit before cancellation');
@@ -927,7 +932,7 @@ for (const command of ['install', 'update']) {
   }
 }
 
-test('abort after the first owned rename leaves only the default-model write and no temp file', async (t) => {
+test('abort after the first owned rename leaves only the settings write and no temp file', async (t) => {
   const fake = createFakeHost(t, { abortAfterRenames: 1 });
 
   const code = await run(['install'], fake.host);

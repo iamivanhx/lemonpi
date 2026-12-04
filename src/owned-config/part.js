@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { sanitizeDiagnostic } from '../sanitize.js';
 import { readShippedContent } from './bundled-data.js';
+import { planCompactionReserves } from './compaction-settings.js';
 import { ownedConfig } from './manifest.js';
 import { inspectModelsConfig, installModelsConfig } from './models-config.js';
 import { writeOwnedFile } from './writer.js';
@@ -33,36 +34,71 @@ function failedFile(descriptor, code, env) {
   return item(descriptor, 'failed', `${descriptor.path}: ${safeCode}`, env);
 }
 
-async function inspectDefaultModel(ctx, descriptor) {
-  let contents;
-  try {
-    contents = await ctx.readFile(join(ctx.agentDir, 'settings.json'));
-  } catch {
-    return unknownSettings(descriptor, ctx.env);
-  }
-  if (contents?.notFound === true) return missing(descriptor, ctx.env);
-  if (typeof contents !== 'string') return unknownSettings(descriptor, ctx.env);
-
+function parseSettings(contents) {
+  if (typeof contents !== 'string') return null;
   let settings;
   try {
     settings = JSON.parse(contents.replace(/^\uFEFF/, ''));
   } catch {
-    return unknownSettings(descriptor, ctx.env);
+    return null;
   }
-  if (settings === null || typeof settings !== 'object' || Array.isArray(settings)) {
-    return unknownSettings(descriptor, ctx.env);
+  if (settings === null || typeof settings !== 'object' || Array.isArray(settings)
+      || (settings.packages !== undefined && !Array.isArray(settings.packages))) {
+    return null;
   }
-  if (settings.packages !== undefined && !Array.isArray(settings.packages)) {
-    return unknownSettings(descriptor, ctx.env);
-  }
+  return settings;
+}
+
+function defaultModelMatches(settings, model) {
+  return settings.defaultProvider === model.provider && settings.defaultModel === model.id;
+}
+
+function inspectDefaultModel(settings, model, env) {
   if (!Object.hasOwn(settings, 'defaultProvider') || !Object.hasOwn(settings, 'defaultModel')) {
-    return missing(descriptor, ctx.env);
+    return missing(model, env);
   }
-  if (settings.defaultProvider === descriptor.defaultProvider
-      && settings.defaultModel === descriptor.defaultModel) {
-    return item(descriptor, 'ok', undefined, ctx.env);
+  return defaultModelMatches(settings, model) ? item(model, 'ok', undefined, env) : differs(model, env);
+}
+
+function invalidCompaction(reason) {
+  return `settings.json: ${reason}; not changed`;
+}
+
+async function inspectSettingsConfig(ctx, { path, defaultModel, compaction }, preview) {
+  const { env } = ctx;
+  let contents;
+  try {
+    contents = await ctx.readFile(join(ctx.agentDir, path));
+  } catch {
+    // Unreadable settings are unknown in inventory, and a failure in previews.
   }
-  return differs(descriptor, ctx.env);
+  const absent = contents?.notFound === true;
+  const settings = absent ? {} : parseSettings(contents);
+  if (settings === null) {
+    return [defaultModel, compaction].map((descriptor) => preview
+      ? unreadableSettings(descriptor, env, descriptor === defaultModel ? 'default model not set' : 'compaction reserves not set')
+      : unknownSettings(descriptor, env));
+  }
+
+  const modelItem = inspectDefaultModel(settings, defaultModel, env);
+  const plan = planCompactionReserves(settings);
+  if (plan.error) {
+    if (!preview) return [modelItem, item(compaction, 'failed', invalidCompaction(plan.error), env)];
+    const modelAction = modelItem.outcome === 'ok'
+      ? action(defaultModel, 'ok', undefined, env)
+      : action(defaultModel, 'failed', 'settings.json not changed; invalid OpenAI compaction settings', env, true);
+    return [modelAction, action(compaction, 'failed', invalidCompaction(plan.error), env, true)];
+  }
+  if (preview) {
+    return [
+      defaultModelAction(defaultModel, modelItem.outcome !== 'ok', env, true),
+      compactionAction(compaction, Boolean(plan.compaction), env, true),
+    ];
+  }
+  const compactionItem = absent ? missing(compaction, env)
+    : plan.compaction ? item(compaction, 'drift', 'missing or below the minimum — `install` restores it', env)
+      : item(compaction, 'ok', undefined, env);
+  return [modelItem, compactionItem];
 }
 
 function action(descriptor, outcome, reason, env, required) {
@@ -82,50 +118,33 @@ function actionFailure(descriptor, code, env) {
   return action(descriptor, 'failed', `${descriptor.path ?? 'settings.json'}: ${safeCode}`, env, true);
 }
 
-function unreadableSettings(descriptor, env) {
-  return action(descriptor, 'failed', 'Pi settings unreadable; default model not set', env, true);
+function unreadableSettings(descriptor, env, detail) {
+  return action(descriptor, 'failed', `Pi settings unreadable; ${detail}`, env, true);
 }
 
-async function installDefaultModel(ctx, descriptor, backupStamp) {
-  const target = join(ctx.agentDir, 'settings.json');
-  let existingBytes;
-  try {
-    existingBytes = await ctx.readBytes(target);
-  } catch (error) {
-    return actionFailure(descriptor, error?.code, ctx.env);
-  }
+function defaultModelAction(model, changed, env, preview = false) {
+  return changed
+    ? action(model, 'changed', `${preview ? 'would set' : 'set'} to ${model.provider}/${model.id}`, env)
+    : action(model, 'ok', undefined, env);
+}
 
-  let settings = {};
-  if (existingBytes?.notFound !== true) {
-    if (!Buffer.isBuffer(existingBytes)) return unreadableSettings(descriptor, ctx.env);
-    try {
-      settings = JSON.parse(existingBytes.toString('utf8').replace(/^\uFEFF/, ''));
-    } catch {
-      return unreadableSettings(descriptor, ctx.env);
-    }
-    if (settings === null || typeof settings !== 'object' || Array.isArray(settings)
-        || (settings.packages !== undefined && !Array.isArray(settings.packages))) {
-      return unreadableSettings(descriptor, ctx.env);
-    }
-  }
+function compactionAction(compaction, changed, env, preview = false) {
+  return changed
+    ? action(compaction, 'changed', preview ? 'would restore reserve floor' : 'restored reserve floor', env)
+    : action(compaction, 'ok', undefined, env);
+}
 
-  if (settings.defaultProvider === descriptor.defaultProvider
-      && settings.defaultModel === descriptor.defaultModel) {
-    return action(descriptor, 'ok', undefined, ctx.env);
-  }
-  settings.defaultProvider = descriptor.defaultProvider;
-  settings.defaultModel = descriptor.defaultModel;
-
+async function writeSettingsConfig(ctx, target, settings, existingBytes, backupStamp) {
   let mode;
   if (Buffer.isBuffer(existingBytes)) {
     let facts;
     try {
       facts = await ctx.stat(target);
     } catch (error) {
-      return actionFailure(descriptor, error?.code, ctx.env);
+      return { type: 'write-failed', error };
     }
-    if (facts?.notFound) return actionFailure(descriptor, 'ENOENT', ctx.env);
-    if (!facts?.isFile) return actionFailure(descriptor, facts?.isDirectory ? 'EISDIR' : 'EINVAL', ctx.env);
+    if (facts?.notFound) return { type: 'write-failed', error: { code: 'ENOENT' } };
+    if (!facts?.isFile) return { type: 'write-failed', error: { code: facts?.isDirectory ? 'EISDIR' : 'EINVAL' } };
     mode = facts.mode;
   }
 
@@ -133,10 +152,10 @@ async function installDefaultModel(ctx, descriptor, backupStamp) {
   try {
     realTarget = await ctx.realpath(target);
   } catch (error) {
-    return actionFailure(descriptor, error?.code, ctx.env);
+    return { type: 'write-failed', error };
   }
   const shouldBackup = ctx.settingsExistedAtCommandEntry === true && Buffer.isBuffer(existingBytes);
-  const result = await writeOwnedFile(ctx, {
+  return writeOwnedFile(ctx, {
     target: realTarget,
     relativePath: 'settings.json',
     bytes: Buffer.from(`${JSON.stringify(settings, null, 2)}\n`),
@@ -144,14 +163,53 @@ async function installDefaultModel(ctx, descriptor, backupStamp) {
     backupBytes: shouldBackup ? existingBytes : undefined,
     backupStamp: shouldBackup ? backupStamp() : undefined,
   });
-  if (result.type === 'backup-failed') {
-    return action(descriptor, 'failed', 'backup failed; not changed', ctx.env, true);
+}
+
+async function installSettingsConfig(ctx, { path, defaultModel, compaction }, backupStamp) {
+  const { env } = ctx;
+  const target = join(ctx.agentDir, path);
+  let existingBytes;
+  try {
+    existingBytes = await ctx.readBytes(target);
+  } catch (error) {
+    return [defaultModel, compaction].map((descriptor) => actionFailure(descriptor, error?.code, env));
   }
-  if (result.type === 'write-failed') {
-    return actionFailure(descriptor, result.error?.code, ctx.env);
+  const settings = existingBytes?.notFound === true ? {}
+    : parseSettings(Buffer.isBuffer(existingBytes) ? existingBytes.toString('utf8') : null);
+  if (settings === null) {
+    return [
+      unreadableSettings(defaultModel, env, 'default model not set'),
+      unreadableSettings(compaction, env, 'compaction reserves not set'),
+    ];
   }
-  if (result.type === 'interrupted') return null;
-  return action(descriptor, 'changed', 'set to claude-code/claude-opus-5-5', ctx.env);
+
+  const modelChanged = !defaultModelMatches(settings, defaultModel);
+  const plan = planCompactionReserves(settings);
+  if (plan.error) {
+    const modelAction = modelChanged
+      ? action(defaultModel, 'failed', 'settings.json not changed; invalid OpenAI compaction settings', env, true)
+      : action(defaultModel, 'ok', undefined, env);
+    return [modelAction, action(compaction, 'failed', invalidCompaction(plan.error), env, true)];
+  }
+
+  const compactionChanged = Boolean(plan.compaction);
+  const actions = [
+    defaultModelAction(defaultModel, modelChanged, env),
+    compactionAction(compaction, compactionChanged, env),
+  ];
+  if (!modelChanged && !compactionChanged) return actions;
+
+  const next = { ...settings, defaultProvider: defaultModel.provider, defaultModel: defaultModel.id, ...plan };
+  const result = await writeSettingsConfig(ctx, target, next, existingBytes, backupStamp);
+  if (result.type === 'interrupted') return [];
+  return actions.map((entry) => {
+    if (entry.outcome !== 'changed') return entry;
+    if (result.type === 'backup-failed') {
+      return action(entry, 'failed', 'backup failed; not changed', env, true);
+    }
+    if (result.type === 'write-failed') return actionFailure(entry, result.error?.code, env);
+    return entry;
+  });
 }
 
 async function installShippedFile(ctx, descriptor, backupStamp) {
@@ -261,19 +319,14 @@ async function modelsConfigItem(ctx, descriptor, backupStamp) {
 }
 
 async function inspectOwnedItem(ctx, descriptor) {
-  if (descriptor.kind === 'default-model') return inspectDefaultModel(ctx, descriptor);
   if (descriptor.kind === 'models-config') return modelsConfigItem(ctx, descriptor);
   return inspectShippedFile(ctx, descriptor);
 }
 
 function previewItem(descriptor, inspected, env) {
   if (inspected.outcome === 'ok') return action(descriptor, 'ok', undefined, env);
-  if (inspected.outcome === 'unknown') return unreadableSettings(descriptor, env);
   if (inspected.outcome === 'failed') {
     return action(descriptor, 'failed', inspected.reason, env, true);
-  }
-  if (descriptor.kind === 'default-model') {
-    return action(descriptor, 'changed', 'would set to claude-code/claude-opus-5-5', env);
   }
   if (descriptor.kind === 'models-config') {
     return action(descriptor, 'changed', 'would configure OpenAI models', env);
@@ -300,7 +353,8 @@ export const ownedConfigPart = Object.freeze({
       if (ctx.dryRun) {
         for (const descriptor of ownedConfig) {
           if (ctx.signal.aborted) break;
-          items.push(await previewOwnedItem(ctx, descriptor));
+          if (descriptor.kind === 'settings-config') items.push(...await inspectSettingsConfig(ctx, descriptor, true));
+          else items.push(await previewOwnedItem(ctx, descriptor));
         }
         return items;
       }
@@ -311,17 +365,20 @@ export const ownedConfigPart = Object.freeze({
       };
       for (const descriptor of ownedConfig) {
         if (ctx.signal.aborted) break;
-        const result = descriptor.kind === 'default-model'
-          ? await installDefaultModel(ctx, descriptor, backupStamp)
-          : descriptor.kind === 'models-config'
-            ? await modelsConfigItem(ctx, descriptor, backupStamp)
-            : await installShippedFile(ctx, descriptor, backupStamp);
+        if (descriptor.kind === 'settings-config') {
+          items.push(...await installSettingsConfig(ctx, descriptor, backupStamp));
+          continue;
+        }
+        const result = descriptor.kind === 'models-config'
+          ? await modelsConfigItem(ctx, descriptor, backupStamp)
+          : await installShippedFile(ctx, descriptor, backupStamp);
         if (result !== null) items.push(result);
       }
       return items;
     }
     for (const descriptor of ownedConfig) {
-      items.push(await inspectOwnedItem(ctx, descriptor));
+      if (descriptor.kind === 'settings-config') items.push(...await inspectSettingsConfig(ctx, descriptor, false));
+      else items.push(await inspectOwnedItem(ctx, descriptor));
     }
     return items;
   },

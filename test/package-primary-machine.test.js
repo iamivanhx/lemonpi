@@ -4,10 +4,12 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createFakeHost } from './helpers/fake-host.js';
 import {
+  compactionItem,
   defaultModelItem,
   modelsConfigItem,
   ownedItems,
   seedOwnedConfigFixture,
+  shippedCompaction,
   shippedFiles,
 } from './helpers/owned-config-fixture.js';
 import { run } from '../src/cli.js';
@@ -28,6 +30,7 @@ const primaryMachineSettings = {
   defaultModel: 'gpt-6-luna',
   packages: primaryMachinePackages,
   modelThinkingLevels: { 'openai-codex/gpt-6-luna': 'high' },
+  compaction: shippedCompaction,
 };
 
 const catalog = [
@@ -52,7 +55,7 @@ test('primary machine status shows only default-model owned drift and install re
   assert.equal(initialStatusCode, 1);
   const defaultModelDrift = `${defaultModelItem}: drift — differs from shipped — \`install\` restores it`;
   assert.equal(initialStatus.split(defaultModelDrift).length - 1, 1, 'default model is the only owned drift');
-  for (const path of [modelsConfigItem, ...shippedFiles]) {
+  for (const path of [compactionItem, modelsConfigItem, ...shippedFiles]) {
     assert.equal(initialStatus.split(`${path}: ok`).length - 1, 1, `${path} is ok before install`);
   }
   const shippedFilePaths = shippedFiles.map((path) => join(fake.piCodingAgentDir, path));

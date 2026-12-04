@@ -97,8 +97,9 @@ lemonpi uses `$HOME/.pi/agent` when `PI_CODING_AGENT_DIR` is unset or empty. A v
 
 lemonpi owns these settings and files under your Pi agent directory:
 
-- The default model `claude-code/claude-opus-5-5`: only `defaultProvider` and `defaultModel` in `settings.json`.
-- The OpenAI model metadata declared in `src/owned-config/openai-models.js`, merged into `models.json` for both `openai` (API) and `openai-codex` (ChatGPT sign-in).
+- The default model `claude-code/claude-opus-5-5`: `defaultProvider` and `defaultModel` in `settings.json`.
+- The compaction reserve floor for the four `openai/` models: only `compaction.modelOverrides["openai/<modelId>"].reserveTokens` in global `settings.json`. Missing or below-floor values are Drift; equal or higher valid values are left alone.
+- The OpenAI model metadata declared in `src/owned-config/openai-models.js`, merged into `models.json` for `openai` and `openai-codex`.
 - The three built-in subagent overrides and disabled `explorer` listed in [Subagents](#subagents). The eight workflow agents from [iamivanhx/skills](https://github.com/iamivanhx/skills) are not owned config.
 - The pi-subagents settings: `subagents.json`.
 - The pi-tasks settings: `tasks-config.json`.
@@ -135,22 +136,24 @@ The built-in `general-purpose` inherits the main session's model and thinking an
 
 lemonpi configures the current GPT-6 family from the [OpenAI model documentation](https://developers.openai.com/api/docs/models):
 
-| Model | API context | Max output | Reasoning efforts |
-| --- | ---: | ---: | --- |
-| [GPT-6.2 Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) | 1,050,000 | 128,000 | low, medium, high, xhigh, max |
-| [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) | 1,050,000 | 128,000 | low, medium, high, xhigh, max |
-| [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) | 1,050,000 | 128,000 | none, low, medium, high, xhigh, max |
-| [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) | 1,050,000 | 128,000 | none, low, medium, high, xhigh, max |
+| Model | Context window | Max API input | Max output | Reasoning efforts |
+| --- | ---: | ---: | ---: | --- |
+| [GPT-6.2 Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) | 1,050,000 | 922,000 | 128,000 | low, medium, high, xhigh, max |
+| [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) | 1,050,000 | 922,000 | 128,000 | low, medium, high, xhigh, max |
+| [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) | 1,050,000 | 922,000 | 128,000 | none, low, medium, high, xhigh, max |
+| [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) | 1,050,000 | 922,000 | 128,000 | none, low, medium, high, xhigh, max |
 
 All four accept text and images and produce text. Pi's `off` maps to `none` only where supported; `minimal` is disabled. Pi 1.6.0 bundles all four, so lemonpi only overrides their metadata; each model keeps Pi's built-in transport, compatibility flags, and image limits. lemonpi removes the Terra definition an earlier version added for Pi 1.4.0, because a full definition would replace Pi's built-in model; an entry carrying any field lemonpi did not write is left alone.
 
 `status` reports retired `gpt-6-astra` and `gpt-6.1-sol` entries under `modelOverrides` for `openai` and `openai-codex` as drift. `install` backs up `models.json` before removing them. If a retired override contains any field lemonpi never wrote, including a nested field, the whole entry is kept and is not reported as drift.
 
-The API context budget comprises at most 922,000 input tokens plus 128,000 output tokens. Public API limits are **not** applied to ChatGPT subscriptions: Codex retains Pi's conservative 272,000 context for Astra and Luna, and uses 500,000 for Sol and Terra (Pi 1.6.0's catalog). Declaring a model does not establish that your subscription has access to it.
+On `openai`, Pi uses the same model metadata whether you supply an API key or use Sign in with ChatGPT. The 922,000-token input cap is documented for the public API; OpenAI does not document the input limit for Sign in with ChatGPT on `openai`. The separate `openai-codex` configuration retains Pi's 272,000-token context window for Astra and Luna and 500,000 for Sol and Terra (Pi 1.6.0's catalog). Those settings do not establish the limit for sign-in on `openai` or guarantee access to a model.
+
+For those four `openai/` models, lemonpi sets a minimum compaction reserve of 144,384 tokens without changing the model metadata. With compaction enabled, the shipped reserve triggers automatic compaction when Pi's estimate exceeds 905,616 tokens, 16,384 below the API input cap. Higher per-model reserves trigger earlier. lemonpi leaves global compaction fields, sibling fields such as `keepRecentTokens`, other models (including `openai-codex`), and project settings alone. Project overrides can change the effective threshold. This check uses Pi's token estimate; a large input or tool result can still exceed the API cap.
 
 Cost estimates use Standard API pricing, including cached reads, 30-minute cache writes, and the request-wide price increase above 272,000 input tokens (2× input/cache and 1.5× output). Codex uses those rates only as estimates, not subscription billing. Fast, Ultrafast, Batch, Flex, regional processing, and longer cache-retention rates are not represented.
 
-Existing subagent selections and the Claude Code default remain unchanged. lemonpi does not create credentials or log in. Authenticate the API provider using `OPENAI_API_KEY` or Pi's supported credential storage; sign in to the Codex provider using Pi's `/login`. Model access still depends on your account.
+Existing subagent selections and the Claude Code default remain unchanged. lemonpi does not create credentials or log in. Use `OPENAI_API_KEY` for API-key access, or Pi's `/login` for Sign in with ChatGPT on `openai` or `openai-codex`. Model access still depends on your account.
 
 Apply or preview the configuration with:
 
@@ -160,6 +163,12 @@ node bin/lemonpi.js install
 ```
 
 `status` and `doctor` inspect model configuration locally, without checking network access or authentication. Open `/model` in Pi to reload `models.json` after installing.
+
+To check the boundary locally, point `LEMONPI_PI_SDK` at `dist/index.js` inside an installed `@earendil-works/pi-coding-agent` package. This test generates settings in a temporary directory, calls Pi's SDK, and needs no credentials or provider requests:
+
+```sh
+LEMONPI_PI_SDK=/path/to/pi-coding-agent/dist/index.js node --test test/pi-compaction.test.js
+```
 
 ## Private skills
 

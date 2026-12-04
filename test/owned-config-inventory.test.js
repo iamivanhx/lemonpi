@@ -11,7 +11,9 @@ test('the test inventory matches the shipped files and owned items in the manife
     ownedConfig.filter(({ kind }) => kind === 'shipped-file').map(({ path }) => path),
     shippedFiles,
   );
-  assert.deepEqual(ownedConfig.map(({ name }) => name), ownedItems);
+  assert.deepEqual(ownedConfig.flatMap((entry) => entry.kind === 'settings-config'
+    ? [entry.defaultModel.name, entry.compaction.name]
+    : [entry.name]), ownedItems);
   for (const path of shippedFiles) {
     await access(new URL(`../src/owned-config/shipped-content/${path}`, import.meta.url));
   }
