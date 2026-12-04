@@ -7,6 +7,7 @@ import { bumps, decisionPath, directory, parseDecision } from './changesets.mjs'
 
 export const releaseBranch = 'release/lemonpi';
 const baseBranch = 'main';
+const baselineVersion = '0.1.0';
 const heading = '# Changelog\n\n';
 const baselineSummary = 'First release of lemonpi: the CLI and the Pi setup it declares, '
   + 'now versioned and released from a reviewed release PR.';
@@ -39,7 +40,7 @@ export function planRelease(dir) {
   if (!baseline && released.length === 0) return null;
 
   const largest = bumps.findLast((bump) => released.some((decision) => decision.bump === bump));
-  const version = baseline ? current : bumpVersion(current, largest);
+  const version = baseline ? baselineVersion : bumpVersion(current, largest);
   const descriptions = [...new Set(released.map(({ description }) => description))].sort();
   const notes = [
     ...(baseline ? [baselineSummary] : []),

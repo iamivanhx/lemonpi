@@ -19,6 +19,13 @@ function checkout(t, files) {
   return dir;
 }
 
+test('first release prepares v0.1.0 whatever the manifest says', (t) => {
+  const dir = checkout(t, { 'package.json': manifest('0.0.0') });
+  const plan = planRelease(dir);
+  assert.equal(plan.version, '0.1.0');
+  assert.equal(plan.files['package.json'], manifest('0.1.0'));
+});
+
 test('first release prepares v0.1.0 with a baseline summary and consumes pending decisions', (t) => {
   const dir = checkout(t, {
     'package.json': manifest('0.1.0'),
