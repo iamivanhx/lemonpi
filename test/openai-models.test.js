@@ -151,6 +151,12 @@ function pre55Overrides(provider) {
   };
 }
 
+async function runWithOutput(command, fake) {
+  const offset = fake.stdout.text.length;
+  const code = await run([command], fake.host);
+  return { code, output: fake.stdout.text.slice(offset) };
+}
+
 test('status names the pre-#55 overrides that install removes after backing up models.json', async (t) => {
   const fake = createFakeHost(t);
   const target = join(fake.piCodingAgentDir, 'models.json');
@@ -164,10 +170,10 @@ test('status names the pre-#55 overrides that install removes after backing up m
   const before = Buffer.from(`\uFEFF${JSON.stringify(withRetired)}\r\n`);
   await writeFile(target, before);
 
-  const statusOffset = fake.stdout.text.length;
-  assert.equal(await run(['status'], fake.host), 1, fake.stdout.text.slice(statusOffset));
-  const modelsLine = fake.stdout.text.slice(statusOffset).split('\n').find((line) => line.includes(`${name}: drift`));
-  assert.ok(modelsLine, fake.stdout.text.slice(statusOffset));
+  const beforeStatus = await runWithOutput('status', fake);
+  assert.equal(beforeStatus.code, 1, beforeStatus.output);
+  const modelsLine = beforeStatus.output.split('\n').find((line) => line.includes(`${name}: drift`));
+  assert.ok(modelsLine, beforeStatus.output);
   for (const provider of openaiProviders) {
     for (const id of retiredModelIds) assert.ok(modelsLine.includes(`${provider}/${id}`), modelsLine);
   }
@@ -178,9 +184,9 @@ test('status names the pre-#55 overrides that install removes after backing up m
   assert.equal(await run(['install'], fake.host), 0, fake.stdout.text);
   assert.deepEqual(JSON.parse(await readFile(target)), current);
   assert.deepEqual(await readFile(backup), before);
-  const afterOffset = fake.stdout.text.length;
-  assert.equal(await run(['status'], fake.host), 0, fake.stdout.text.slice(afterOffset));
-  assert.ok(fake.stdout.text.slice(afterOffset).includes(`${name}: ok`));
+  const afterStatus = await runWithOutput('status', fake);
+  assert.equal(afterStatus.code, 0, afterStatus.output);
+  assert.ok(afterStatus.output.includes(`${name}: ok`));
 });
 
 test('user-extended retired overrides are not drift and survive a models.json rewrite', async (t) => {
@@ -198,19 +204,18 @@ test('user-extended retired overrides are not drift and survive a models.json re
   kept.providers.other = { baseUrl: 'http://localhost:1234', modelOverrides: pre55Overrides('openai') };
   const bytes = JSON.stringify(kept);
   await writeFile(target, bytes);
-  const statusOffset = fake.stdout.text.length;
-  assert.equal(await run(['status'], fake.host), 0, fake.stdout.text.slice(statusOffset));
-  assert.ok(fake.stdout.text.slice(statusOffset).includes(`${name}: ok`));
+  const keptStatus = await runWithOutput('status', fake);
+  assert.equal(keptStatus.code, 0, keptStatus.output);
+  assert.ok(keptStatus.output.includes(`${name}: ok`));
   assert.equal(await readFile(target, 'utf8'), bytes);
 
   const withRetired = structuredClone(kept);
   withRetired.providers['openai-codex'].modelOverrides['gpt-6.1-sol'] = { ...codex['gpt-6.1-sol'], maxTokens: 100 };
   await writeFile(target, JSON.stringify(withRetired));
-  const mixedOffset = fake.stdout.text.length;
-  assert.equal(await run(['status'], fake.host), 1, fake.stdout.text.slice(mixedOffset));
-  const mixedOutput = fake.stdout.text.slice(mixedOffset);
-  assert.match(mixedOutput, /openai-codex\/gpt-6\.1-sol/);
-  assert.doesNotMatch(mixedOutput, /gpt-6-astra|openai\/gpt-6\.1-sol/);
+  const mixedStatus = await runWithOutput('status', fake);
+  assert.equal(mixedStatus.code, 1, mixedStatus.output);
+  assert.match(mixedStatus.output, /openai-codex\/gpt-6\.1-sol/);
+  assert.doesNotMatch(mixedStatus.output, /gpt-6-astra|openai\/gpt-6\.1-sol/);
   assert.equal(await run(['install'], fake.host), 0, fake.stdout.text);
   assert.deepEqual(JSON.parse(await readFile(target)), kept);
   assert.equal(await run(['status'], fake.host), 0);
@@ -226,9 +231,9 @@ test('malformed retired overrides fail without rewriting models.json', async (t)
     const before = JSON.stringify(config);
     await writeFile(target, before);
     for (const command of ['status', 'install']) {
-      const outputOffset = fake.stdout.text.length;
-      assert.equal(await run([command], fake.host), 2, fake.stdout.text.slice(outputOffset));
-      assert.ok(fake.stdout.text.slice(outputOffset).includes('models.json unreadable or invalid; not changed'));
+      const { code, output } = await runWithOutput(command, fake);
+      assert.equal(code, 2, output);
+      assert.ok(output.includes('models.json unreadable or invalid; not changed'));
       assert.equal(await readFile(target, 'utf8'), before);
     }
   }
