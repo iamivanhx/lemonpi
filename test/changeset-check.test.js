@@ -10,7 +10,7 @@ const check = fileURLToPath(new URL('../.github/scripts/check-changeset.mjs', im
 const pending = '.changesets/already-on-main.json';
 const note = '{"bump":"patch","description":"Keep local extensions enabled during updates."}';
 
-function pr(t, change, {
+function runCheckForPr(t, change, {
   author = { id: 17, type: 'User' }, branch = 'topic', headRepo = 11,
   botId = '42', base = 'main', hasPending = true, hasChangelog = false,
   baseAdvances = false, eventMatchesMerge = true,
@@ -73,7 +73,7 @@ function pr(t, change, {
 }
 
 test('PR check accepts a new release decision against the PR base', (t) => {
-  const result = pr(t, ({ write }) => write('.changesets/new-decision.json', note));
+  const result = runCheckForPr(t, ({ write }) => write('.changesets/new-decision.json', note));
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /new-decision\.json/);
 });
@@ -81,25 +81,25 @@ test('PR check accepts a new release decision against the PR base', (t) => {
 for (const bump of ['minor', 'major', 'none']) {
   test(`PR check accepts a new ${bump} decision`, (t) => {
     const decision = bump === 'none' ? { bump } : { bump, description: 'Support another installation flow.' };
-    const result = pr(t, ({ write }) => write('.changesets/new-decision.json', JSON.stringify(decision)));
+    const result = runCheckForPr(t, ({ write }) => write('.changesets/new-decision.json', JSON.stringify(decision)));
     assert.equal(result.status, 0, result.output);
   });
 }
 
 test('PR check rejects a fetched merge that is not for the event revision', (t) => {
-  const result = pr(t, ({ write }) => write('.changesets/new-decision.json', note), { eventMatchesMerge: false });
+  const result = runCheckForPr(t, ({ write }) => write('.changesets/new-decision.json', note), { eventMatchesMerge: false });
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /does not match the pull request event/);
 });
 
 test('PR check fails when all changesets came from the base, even after it advances', (t) => {
-  const result = pr(t, () => {}, { baseAdvances: true });
+  const result = runCheckForPr(t, () => {}, { baseAdvances: true });
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /Add a new changeset/);
 });
 
 test('PR check fails when a PR moves an existing decision to a new name', (t) => {
-  const result = pr(t, ({ git }) => git('mv', pending, '.changesets/renamed.json'));
+  const result = runCheckForPr(t, ({ git }) => git('mv', pending, '.changesets/renamed.json'));
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /cannot modify or remove existing changesets/);
 });
@@ -112,7 +112,7 @@ for (const [label, invalid] of [
   ['malformed JSON', '{"bump":'],
 ]) {
   test(`PR check rejects ${label} even alongside a valid new decision`, (t) => {
-    const result = pr(t, ({ write }) => {
+    const result = runCheckForPr(t, ({ write }) => {
       write('.changesets/good-decision.json', note);
       write('.changesets/invalid-decision.json', invalid);
     });
@@ -122,7 +122,7 @@ for (const [label, invalid] of [
 }
 
 test('PR check rejects a new changeset symlink to a valid decision', (t) => {
-  const result = pr(t, ({ dir }) => symlinkSync('already-on-main.json', join(dir, '.changesets/linked.json')));
+  const result = runCheckForPr(t, ({ dir }) => symlinkSync('already-on-main.json', join(dir, '.changesets/linked.json')));
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /must be a regular file/);
 });
@@ -138,32 +138,32 @@ for (const [label, overrides] of [
   ['an unset release bot ID', { botId: '' }],
 ]) {
   test(`PR check does not exempt ${label}`, (t) => {
-    const result = pr(t, () => {}, { ...release, ...overrides, hasPending: false });
+    const result = runCheckForPr(t, () => {}, { ...release, ...overrides, hasPending: false });
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /Add a new changeset/);
   });
 }
 
 test('PR check exempts the configured release bot consuming changesets', (t) => {
-  const result = pr(t, ({ git }) => git('rm', pending), release);
+  const result = runCheckForPr(t, ({ git }) => git('rm', pending), release);
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /generated release PR/);
 });
 
 test('PR check exempts the first release when there are no pending changesets', (t) => {
-  const result = pr(t, () => {}, { ...release, hasPending: false });
+  const result = runCheckForPr(t, () => {}, { ...release, hasPending: false });
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /generated release PR/);
 });
 
 test('PR check does not exempt a later release unless it consumes changesets', (t) => {
-  const result = pr(t, () => {}, { ...release, hasPending: false, hasChangelog: true });
+  const result = runCheckForPr(t, () => {}, { ...release, hasPending: false, hasChangelog: true });
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /later release PR must consume/);
 });
 
 test('PR check does not exempt a stale release PR missing a newly merged changeset', (t) => {
-  const result = pr(t, ({ git }) => git('rm', pending), { ...release, baseAdvances: true });
+  const result = runCheckForPr(t, ({ git }) => git('rm', pending), { ...release, baseAdvances: true });
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /release PR must consume/);
 });

@@ -23,21 +23,21 @@ function validateDecision(merge, path) {
   if (!decisionPath.test(path)) throw new Error(`Invalid changeset path ${label}; use .changesets/<lowercase-hyphenated-name>.json.`);
 
   const entry = git('ls-tree', merge, '--', path).toString('utf8');
-  const blob = /^(?:100644|100755) blob ([a-f0-9]+)\t/u.exec(entry)?.[1];
-  if (!blob) throw new Error(`Changeset ${label} must be a regular file.`);
+  const blobId = /^(?:100644|100755) blob ([a-f0-9]+)\t/u.exec(entry)?.[1];
+  if (!blobId) throw new Error(`Changeset ${label} must be a regular file.`);
 
   let decision;
   try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(git('cat-file', 'blob', blob));
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(git('cat-file', 'blob', blobId));
     decision = JSON.parse(text);
   } catch {
     throw new Error(`Changeset ${label} must contain valid UTF-8 JSON.`);
   }
   if (decision && typeof decision === 'object' && !Array.isArray(decision)) {
     const { bump, description } = decision;
-    const fields = Object.keys(decision).length;
-    if (bump === 'none' && fields === 1) return;
-    if (bumps.has(bump) && typeof description === 'string' && description.trim() && fields === 2) return;
+    const fieldCount = Object.keys(decision).length;
+    if (bump === 'none' && fieldCount === 1) return;
+    if (bumps.has(bump) && typeof description === 'string' && description.trim() && fieldCount === 2) return;
   }
   throw new Error(`Invalid changeset ${label}; use {"bump":"none"} or patch, minor, or major with a nonblank description.`);
 }
