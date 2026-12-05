@@ -49,11 +49,10 @@ function npmInstall(archive, prefix) {
   ]);
 }
 
-/** Download and validate a stable release without changing the installed CLI or Pi.
- * `directory` is an absolute, private scratch directory owned and cleaned up by the caller.
+/** Read the metadata of a stable release without downloading anything.
  * Pass `tag` to pin the release already selected by the quick start; omit it to resolve latest.
  */
-export function acquireRelease(directory, tag) {
+export function selectRelease(tag) {
   if (tag !== undefined && !tagPattern.test(tag)) throw new Error('Invalid stable release tag.');
   const endpoint = tag === undefined ? 'latest' : `tags/${tag}`;
   const release = step('Could not read stable release metadata. Check GitHub access and that a stable release exists.', () => (
@@ -67,9 +66,17 @@ export function acquireRelease(directory, tag) {
   const name = `lemonpi-${version}.tgz`;
   const asset = release.assets?.find((asset) => asset.name === name && asset.state === 'uploaded');
   if (!asset) throw new Error(`Missing package asset ${name} on release ${release.tag_name}.`);
+  return { tag: release.tag_name, version, asset };
+}
+
+/** Download and validate a selected release without changing the installed CLI or Pi.
+ * `directory` is an absolute, private scratch directory owned and cleaned up by the caller.
+ */
+export function downloadRelease(directory, { tag, version, asset }) {
+  const { name } = asset;
   const archive = join(directory, name);
   step(`Could not download package asset ${name}.`, () => github([
-    'release', 'download', release.tag_name, '--repo', `${host}/${repository}`,
+    'release', 'download', tag, '--repo', `${host}/${repository}`,
     '--pattern', name, '--output', archive,
   ]));
   step(`Could not validate package ${name}. Check its digest, manifest, executable and bundled files.`, () => {
@@ -92,6 +99,11 @@ export function acquireRelease(directory, tag) {
     output(process.execPath, [checker, '--check-bundled-files'], probe);
   });
   return { archive, version };
+}
+
+/** Select, download and validate a stable release without changing the installed CLI or Pi. */
+export function acquireRelease(directory, tag) {
+  return downloadRelease(directory, selectRelease(tag));
 }
 
 function samePath(left, right) {
@@ -148,6 +160,9 @@ function bootstrap(tag) {
 }
 
 async function checkBundledFiles() {
+  // The CLI loads these lazily, so prove they load before a candidate replaces a working CLI.
+  await import('../src/cli.js');
+  await import('../src/release-update.js');
   const { ownedConfig } = await import('../src/owned-config/manifest.js');
   for (const descriptor of ownedConfig) {
     if (descriptor.kind !== 'shipped-file') continue;
@@ -156,7 +171,7 @@ async function checkBundledFiles() {
   }
 }
 
-if (process.argv[1] !== undefined && samePath(process.argv[1], import.meta.filename)) {
+async function main() {
   try {
     if (process.argv[2] === '--check-bundled-files') await checkBundledFiles();
     else process.exitCode = bootstrap(process.argv[2]);
@@ -165,3 +180,6 @@ if (process.argv[1] !== undefined && samePath(process.argv[1], import.meta.filen
     process.exitCode = 2;
   }
 }
+
+// No top-level await: the bundled-file check imports modules that import this one.
+if (process.argv[1] !== undefined && samePath(process.argv[1], import.meta.filename)) main();
